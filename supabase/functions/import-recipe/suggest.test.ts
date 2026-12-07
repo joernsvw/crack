@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanSuggestions, matchesTerm, openverseLicense, parseLeftovers, parseOpenverse, parsePexels, parseWikimedia, type Suggestion } from './suggest'
+import { cleanSuggestions, matchesTerm, openverseLicense, parseBrave, parseImageNames, parseLeftovers, parseOpenverse, parsePexels, parseWikimedia, type Suggestion } from './suggest'
 
 const dish = (name: string, main: string[], extra: Partial<Suggestion> = {}): Suggestion => ({
   name,
@@ -62,6 +62,41 @@ describe('parsePexels', () => {
     expect(parsePexels({ photos: [] })).toBeNull()
     expect(parsePexels(null)).toBeNull()
     expect(parsePexels({ photos: [{ url: 'x', src: { large: 'http://unsicher.jpg' } }] })).toBeNull()
+  })
+})
+
+describe('parseBrave', () => {
+  const result = (extra: Record<string, unknown>) => ({
+    url: 'https://www.kochblog.example/shakshuka',
+    source: 'kochblog.example',
+    thumbnail: { src: 'https://imgs.search.brave.com/abc' },
+    meta_url: { hostname: 'www.kochblog.example' },
+    confidence: 'medium',
+    ...extra,
+  })
+
+  it('nimmt den Treffer mit der hoechsten Guete und nennt die Seite', () => {
+    const json = { results: [result({}), result({ confidence: 'high', url: 'https://gut.example/x', meta_url: { hostname: 'gut.example' } })] }
+    expect(parseBrave(json)).toEqual({
+      url: 'https://imgs.search.brave.com/abc',
+      credit: 'gut.example',
+      provider: 'Brave Bildersuche',
+      page: 'https://gut.example/x',
+      license: null,
+    })
+  })
+
+  it('ueberspringt Treffer ohne sichere Links und liefert sonst null', () => {
+    expect(parseBrave({ results: [result({ thumbnail: { src: 'http://x' } })] })).toBeNull()
+    expect(parseBrave({ results: [] })).toBeNull()
+    expect(parseBrave(null)).toBeNull()
+  })
+})
+
+describe('parseImageNames', () => {
+  it('begrenzt und bereinigt die Namen', () => {
+    expect(parseImageNames([' Dal ', 'Dal', 3, '', ...Array.from({ length: 12 }, (_, i) => `G${i}`)])).toEqual(['Dal', ...Array.from({ length: 9 }, (_, i) => `G${i}`)])
+    expect(parseImageNames('Dal')).toEqual([])
   })
 })
 

@@ -72,6 +72,37 @@ export function parsePexels(json: unknown): SuggestionImage | null {
   return { url, credit: photo.photographer?.trim() || 'Pexels', provider: 'Pexels', page: photo.url, license: null }
 }
 
+const BRAVE_CONFIDENCE: Record<string, number> = { high: 0, medium: 1, low: 2 }
+
+/**
+ * Bestes Foto aus der Brave-Bildersuche: hohe Trefferguete zuerst, angezeigt wird Braves verkleinerte Kopie.
+ * Brave erlaubt kein dauerhaftes Speichern der Ergebnisse, deshalb holt die App diese Bilder jedes Mal frisch.
+ */
+export function parseBrave(json: unknown): SuggestionImage | null {
+  type Result = {
+    url?: string
+    source?: string
+    thumbnail?: { src?: string }
+    meta_url?: { hostname?: string }
+    confidence?: string
+  }
+  const results = ((json as { results?: Result[] })?.results ?? [])
+    .map((result, index) => ({ result, index }))
+    .filter(({ result }) => result.thumbnail?.src?.startsWith('https://') && result.url?.startsWith('https://'))
+    .sort((a, b) => (BRAVE_CONFIDENCE[a.result.confidence ?? ''] ?? 1) - (BRAVE_CONFIDENCE[b.result.confidence ?? ''] ?? 1) || a.index - b.index)
+  const best = results[0]?.result
+  if (!best) return null
+  const site = (best.meta_url?.hostname ?? best.source ?? '').replace(/^www\./, '').slice(0, 60)
+  return { url: best.thumbnail!.src!, credit: site || 'Web', provider: 'Brave Bildersuche', page: best.url!, license: null }
+}
+
+/** Gerichtsnamen fuer die Live-Bildersuche: hoechstens zehn, kurz, ohne Doppelte. */
+export function parseImageNames(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const names = raw.filter((name): name is string => typeof name === 'string').map((name) => name.trim().slice(0, 120)).filter(Boolean)
+  return [...new Set(names)].slice(0, 10)
+}
+
 const OPENVERSE_SOURCES: Record<string, string> = { flickr: 'Flickr', wikimedia: 'Wikimedia Commons' }
 // Sehr grosse Originale laden auf dem Handy zu lange, dann lieber das verkleinerte Bild von Openverse.
 const OPENVERSE_MAX_WIDTH = 1600

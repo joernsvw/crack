@@ -82,7 +82,9 @@ Originalrezept, Blogs), Screenshot-Import, Anpassen mit KI, Bewertungen mit Anpa
 Geschmacksprofil), Zutaten auf die Einkaufsliste, Glücksrad, Umrechnung von Cups und Unzen.
 Gemeinsame Bewertung 0–5 Sterne mit Rhythmus (`recipes.rating`, `recipe_ratings` nur noch Altbestand), Übersicht
 „Gekocht & gespeichert“, Vorschläge mit Bildern (Pexels, sobald `PEXELS_API_KEY` gesetzt ist, dann Openverse ohne Schlüssel, dann Wikimedia;
-Pexels vergibt derzeit keine neuen Schlüssel, Unsplash scheiterte an der Cloudflare-Prüfung) und
+Pexels vergibt derzeit keine neuen Schlüssel, Unsplash scheiterte an der Cloudflare-Prüfung). Darüber hinaus holt die App
+Fotos live über `action: 'images'` aus der Brave-Bildersuche (`BRAVE_API_KEY`, Plan „Search“). Braves Bedingungen
+verbieten dauerhaftes Speichern: nichts davon in die Datenbank, auf dem Handy höchstens 24 Stunden (`liveImages.ts`) und
 „Mal wieder fällig“. Angebote (`/angebote`): Prospekt-PDFs hochladen, das Handy teilt sie mit pdf-lib in Stücke
 (max. 3 Seiten, 30 Teile). `action: 'prospect'` startet drei Ketten, jeder Teil läuft als eigener Aufruf
 (`action: 'prospect_chunk'`, ruft sich selbst mit dem Token der Person auf), speichert sofort und zählt mit

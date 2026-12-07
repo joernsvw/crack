@@ -21,6 +21,8 @@ import {
   cleanSuggestions,
   LEFTOVERS_RULE,
   parseLeftovers,
+  parseBrave,
+  parseImageNames,
   parseOpenverse,
   parsePexels,
   parseWikimedia,
@@ -554,6 +556,37 @@ async function searchPexels(query: string): Promise<SuggestionImage | null> {
   return response.ok ? parsePexels(await response.json()) : null
 }
 
+/** Live-Bild von Brave. Nur fuer die Anzeige, nichts davon wird gespeichert (so verlangen es Braves Bedingungen). */
+async function searchBrave(name: string): Promise<SuggestionImage | null> {
+  const key = Deno.env.get('BRAVE_API_KEY')
+  if (!key) return null
+  const url = new URL('https://api.search.brave.com/res/v1/images/search')
+  url.searchParams.set('q', `${name} Rezept`)
+  url.searchParams.set('count', '8')
+  url.searchParams.set('country', 'DE')
+  url.searchParams.set('search_lang', 'de')
+  url.searchParams.set('safesearch', 'strict')
+  const response = await fetch(url, {
+    headers: { 'X-Subscription-Token': key, Accept: 'application/json' },
+    signal: AbortSignal.timeout(IMAGE_SEARCH_TIMEOUT),
+  })
+  if (!response.ok) {
+    // 429 heisst meist: Monatsguthaben aufgebraucht. Dann zeigt die App das gespeicherte Ersatzbild.
+    console.warn('Brave-Bildersuche', response.status)
+    return null
+  }
+  return parseBrave(await response.json())
+}
+
+async function liveImages(rawNames: unknown) {
+  if (!Deno.env.get('BRAVE_API_KEY')) return { enabled: false, images: [] }
+  const names = parseImageNames(rawNames)
+  const images = await Promise.all(
+    names.map(async (name) => ({ name, image: await searchBrave(name).catch(() => null) })),
+  )
+  return { enabled: true, images }
+}
+
 async function searchOpenverse(query: string): Promise<SuggestionImage | null> {
   // Openverse verlangt alle Woerter. Findet "feta pasta baked tomatoes" nichts, klappt oft "feta pasta".
   const words = query.split(/\s+/).filter(Boolean)
@@ -941,6 +974,9 @@ Deno.serve(async (request) => {
       return reply(503, { error: 'Der KI-Schlüssel ist noch nicht eingerichtet.' })
     }
 
+    if (body?.action === 'images') {
+      return reply(200, await liveImages(body.names))
+    }
     if (body?.action === 'prospect') {
       await startProspect(supabase, member.household_id, token, body.prospect_id)
       return reply(202, { started: true })

@@ -3,6 +3,7 @@ import { Bookmark, ExternalLink, Hash, ImageOff, ThumbsDown } from 'lucide-react
 import { ErrorBox } from '../../components/ui'
 import type { Suggestion } from '../../lib/types'
 import { saveSuggestionAsRecipe, sendFeedback } from './data'
+import { useSuggestionImage } from './liveImages'
 import { searchLinks, tiktokTagLink } from './logic'
 
 export function SuggestionCard({
@@ -18,9 +19,11 @@ export function SuggestionCard({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  const [imageFailed, setImageFailed] = useState(false)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const tag = tiktokTagLink(suggestion.name)
-  const image = suggestion.image && !imageFailed ? suggestion.image : null
+  const found = useSuggestionImage(suggestion)
+  // Laedt das Live-Bild nicht, springt die Karte auf das gespeicherte Ersatzbild.
+  const image = found && found.url !== failedUrl ? found : found && suggestion.image && suggestion.image.url !== failedUrl ? suggestion.image : null
 
   const run = async (action: () => Promise<string | null>) => {
     setBusy(true)
@@ -46,7 +49,9 @@ export function SuggestionCard({
     <article className="card fade-in overflow-hidden">
       <div className="relative flex aspect-[16/9] items-center justify-center bg-surface-2 text-muted">
         {image ? (
-          <img src={image.url} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setImageFailed(true)} />
+          <img src={image.url} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setFailedUrl(image.url)} />
+        ) : found === undefined ? (
+          <div className="h-full w-full animate-pulse bg-surface-2" aria-label="Foto wird geladen" />
         ) : (
           <ImageOff size={28} aria-hidden />
         )}

@@ -140,6 +140,13 @@ const server = http.createServer(async (req, res) => {
     return send(202, { started: true })
   }
   if (p === '/__files') return send(200, { files: [...(globalThis.files?.keys() ?? [])], lastDelete: globalThis.lastDelete ?? null })
+  if (p === '/functions/v1/import-recipe' && body?.action === 'images') {
+    globalThis.imageCalls = (globalThis.imageCalls ?? 0) + 1
+    // Testbild als data-URL, damit der Browser-Test ohne Internet etwas anzeigt.
+    const svg = (text) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="#c96a3b"/><text x="400" y="240" font-size="48" text-anchor="middle" fill="#fff" font-family="sans-serif">${text}</text></svg>`)
+    return send(200, { enabled: true, images: (body.names ?? []).map((name) => ({ name, image: name.includes('Paneer') ? null : { url: svg(name), credit: 'kochblog.example', provider: 'Brave Bildersuche', page: 'https://kochblog.example/', license: null } })) })
+  }
+  if (p === '/__image_calls') return send(200, { calls: globalThis.imageCalls ?? 0 })
   if (p === '/__last_action') return send(200, globalThis.lastAction ?? null)
   if (p === '/functions/v1/import-recipe' && body?.action === 'screenshots') {
     await new Promise((r) => setTimeout(r, 300))
