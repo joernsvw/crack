@@ -565,7 +565,7 @@ function braveKey(): string | null {
 }
 
 /** Live-Bild von Brave. Nur fuer die Anzeige, nichts davon wird gespeichert (so verlangen es Braves Bedingungen). */
-async function searchBrave(name: string): Promise<SuggestionImage | null> {
+async function searchBrave(name: string): Promise<SuggestionImage | null | 'error'> {
   const key = braveKey()
   if (!key) return null
   const url = new URL('https://api.search.brave.com/res/v1/images/search')
@@ -582,7 +582,7 @@ async function searchBrave(name: string): Promise<SuggestionImage | null> {
     // 429 heisst meist: Monatsguthaben aufgebraucht. Dann zeigt die App das gespeicherte Ersatzbild.
     // Braves Fehlertext (ohne Schluessel) hilft bei der Suche nach der Ursache, z. B. SUBSCRIPTION_TOKEN_INVALID.
     console.warn('Brave-Bildersuche', response.status, (await response.text().catch(() => '')).slice(0, 300))
-    return null
+    return 'error'
   }
   return parseBrave(await response.json())
 }
@@ -591,7 +591,11 @@ async function liveImages(rawNames: unknown) {
   if (!braveKey()) return { enabled: false, images: [] }
   const names = parseImageNames(rawNames)
   const images = await Promise.all(
-    names.map(async (name) => ({ name, image: await searchBrave(name).catch(() => null) })),
+    names.map(async (name) => {
+      const result = await searchBrave(name).catch(() => 'error' as const)
+      // Fehler getrennt melden: Die App merkt sich dann nichts und fragt beim naechsten Mal erneut.
+      return result === 'error' ? { name, image: null, error: true } : { name, image: result }
+    }),
   )
   return { enabled: true, images }
 }

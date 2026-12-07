@@ -7,7 +7,9 @@ type SuggestionImage = NonNullable<Suggestion['image']>
 // Brave erlaubt kein dauerhaftes Speichern der Suchergebnisse. Das Handy merkt sie sich deshalb nur kurz.
 const KEEP_MS = 24 * 60 * 60 * 1000
 const BATCH_DELAY_MS = 60
-const STORAGE_PREFIX = 'brave-img:'
+// Neue Kennung: Die alte Version hatte Fehler von Brave als "kein Bild" gemerkt.
+const STORAGE_PREFIX = 'brave-img2:'
+const OLD_PREFIX = 'brave-img'
 
 interface Entry {
   image: SuggestionImage | null
@@ -40,7 +42,10 @@ function writeEntry(name: string, image: SuggestionImage | null) {
 /** Alte Eintraege wegraeumen, damit nichts laenger als einen Tag liegen bleibt. */
 export function pruneLiveImages() {
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith(STORAGE_PREFIX)) readEntry(key.slice(STORAGE_PREFIX.length))
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(STORAGE_PREFIX)) readEntry(key.slice(STORAGE_PREFIX.length))
+      else if (key.startsWith(OLD_PREFIX)) localStorage.removeItem(key)
+    }
   } catch {
     // egal
   }
@@ -55,14 +60,14 @@ function flush() {
   queue = new Map()
   timer = undefined
   const names = [...batch.keys()]
-  invokeAiFunction<{ enabled: boolean; images: { name: string; image: SuggestionImage | null }[] }>({ action: 'images', names })
+  invokeAiFunction<{ enabled: boolean; images: { name: string; image: SuggestionImage | null; error?: boolean }[] }>({ action: 'images', names })
     .then(({ enabled, images }) => {
-      const found = new Map(images.map((entry) => [entry.name, entry.image]))
+      const found = new Map(images.map((entry) => [entry.name, entry]))
       for (const [name, waiting] of batch) {
-        // Ohne Schluessel nichts merken, sonst fehlten die Bilder noch einen Tag, nachdem er eingetragen wurde.
-        const image = enabled ? found.get(name) ?? null : undefined
-        if (enabled) writeEntry(name, image ?? null)
-        waiting.forEach((resolve) => resolve(image))
+        const entry = found.get(name)
+        // Nur echte Antworten merken. Ohne Schluessel oder bei einem Fehler von Brave beim naechsten Mal neu fragen.
+        if (enabled && entry && !entry.error) writeEntry(name, entry.image)
+        waiting.forEach((resolve) => resolve(enabled && entry && !entry.error ? entry.image : undefined))
       }
     })
     .catch(() => {
