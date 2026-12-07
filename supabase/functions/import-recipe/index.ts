@@ -556,9 +556,17 @@ async function searchPexels(query: string): Promise<SuggestionImage | null> {
   return response.ok ? parsePexels(await response.json()) : null
 }
 
+/**
+ * Der Schluessel ohne Leerzeichen oder unsichtbare Zeichen, die beim Kopieren mitkommen.
+ * Schluessel bestehen nur aus sichtbaren ASCII-Zeichen (! bis ~), alles andere fliegt raus.
+ */
+function braveKey(): string | null {
+  return Deno.env.get('BRAVE_API_KEY')?.replace(/[^!-~]/g, '') || null
+}
+
 /** Live-Bild von Brave. Nur fuer die Anzeige, nichts davon wird gespeichert (so verlangen es Braves Bedingungen). */
 async function searchBrave(name: string): Promise<SuggestionImage | null> {
-  const key = Deno.env.get('BRAVE_API_KEY')
+  const key = braveKey()
   if (!key) return null
   const url = new URL('https://api.search.brave.com/res/v1/images/search')
   url.searchParams.set('q', `${name} Rezept`)
@@ -572,14 +580,15 @@ async function searchBrave(name: string): Promise<SuggestionImage | null> {
   })
   if (!response.ok) {
     // 429 heisst meist: Monatsguthaben aufgebraucht. Dann zeigt die App das gespeicherte Ersatzbild.
-    console.warn('Brave-Bildersuche', response.status)
+    // Braves Fehlertext (ohne Schluessel) hilft bei der Suche nach der Ursache, z. B. SUBSCRIPTION_TOKEN_INVALID.
+    console.warn('Brave-Bildersuche', response.status, (await response.text().catch(() => '')).slice(0, 300))
     return null
   }
   return parseBrave(await response.json())
 }
 
 async function liveImages(rawNames: unknown) {
-  if (!Deno.env.get('BRAVE_API_KEY')) return { enabled: false, images: [] }
+  if (!braveKey()) return { enabled: false, images: [] }
   const names = parseImageNames(rawNames)
   const images = await Promise.all(
     names.map(async (name) => ({ name, image: await searchBrave(name).catch(() => null) })),
