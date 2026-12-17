@@ -954,6 +954,42 @@ async function proposeSuggestions(
   return suggestions
 }
 
+// ---------------------------------------------------------------------------
+// Handy-Kalender ueber den hinterlegten Lese-Link abrufen
+// ---------------------------------------------------------------------------
+
+const MAX_CALENDAR_BYTES = 6 * 1024 * 1024
+
+/** Der Browser darf iCloud- und Google-Links nicht direkt abrufen (CORS), deshalb laeuft der Abruf hier. */
+async function fetchCalendar(supabase: SupabaseClient, sourceId: unknown): Promise<{ ics: string }> {
+  if (typeof sourceId !== 'string') throw new UserError('Dieser Kalender-Link fehlt.', 400)
+  // Die Zugriffsregeln geben nur den eigenen Link heraus.
+  const { data: source } = await supabase.from('calendar_sources').select('url').eq('id', sourceId).maybeSingle()
+  if (!source) throw new UserError('Diesen Kalender-Link gibt es nicht mehr.', 404)
+  const link = parseSafeUrl(String(source.url).replace(/^webcal:/i, 'https:'))
+  if (!link) throw new UserError('Das ist kein gültiger Kalender-Link.', 400)
+
+  let response: Response
+  try {
+    response = (await safeFetch(link, 'text/calendar, text/plain;q=0.8, */*;q=0.5')).response
+  } catch (error) {
+    if (error instanceof UserError) throw error
+    throw new UserError('Der Kalender-Link ist gerade nicht erreichbar. Versuche es später noch einmal.', 502)
+  }
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw new UserError(
+      response.status === 404 || response.status === 403 || response.status === 401
+        ? 'Der Kalender-Link funktioniert nicht mehr. Prüfe, ob die Freigabe im Handy-Kalender noch aktiv ist.'
+        : `Der Kalender-Link antwortet mit einem Fehler (${response.status}).`,
+      502,
+    )
+  }
+  const ics = new TextDecoder().decode(await readLimited(response, MAX_CALENDAR_BYTES))
+  if (!/BEGIN:VCALENDAR/i.test(ics)) throw new UserError('Unter diesem Link liegt kein Kalender. Prüfe, ob du den richtigen Link kopiert hast.', 422)
+  return { ics }
+}
+
 Deno.serve(async (request) => {
   const headers = corsHeaders(request.headers.get('origin'))
   const reply = (status: number, body: unknown) =>
@@ -982,6 +1018,11 @@ Deno.serve(async (request) => {
     if (!member) return reply(401, { error: 'Du gehörst zu keinem Haushalt.' })
 
     const body = await request.json().catch(() => null)
+
+    // Der Kalender-Abruf braucht keine KI und zaehlt nicht ins Tageslimit.
+    if (body?.action === 'calendar') {
+      return reply(200, await fetchCalendar(supabase, body.source_id))
+    }
 
     if (!Deno.env.get('ANTHROPIC_API_KEY')) {
       return reply(503, { error: 'Der KI-Schlüssel ist noch nicht eingerichtet.' })

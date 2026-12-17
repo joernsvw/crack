@@ -21,6 +21,7 @@ import { RecipeImportPage } from './features/recipes/RecipeImportPage'
 import { WheelPage } from './features/recipes/WheelPage'
 import { OverviewPage } from './features/recipes/OverviewPage'
 import { OffersPage } from './features/offers/OffersPage'
+import { CalendarPage } from './features/calendar/CalendarPage'
 import { extractFirstUrl } from './features/recipes/importLink'
 
 // Der Raumplaner bringt die 3D-Bibliothek mit: erst laden, wenn er geoeffnet wird.
@@ -66,6 +67,7 @@ function Protected() {
         <Route path="/einkauf" element={<ShoppingPage />} />
         <Route path="/rezepte" element={<RecipesPage />} />
         <Route path="/entdecken" element={<DiscoverPage />} />
+        <Route path="/kalender" element={<CalendarPage />} />
         <Route path="/notizen" element={<NotesPage />} />
       </Route>
       <Route path="/rezepte/neu" element={<RecipeFormPage />} />

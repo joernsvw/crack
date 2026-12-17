@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto'
 const USER = { id: '00000000-0000-0000-0000-00000000000a', email: 'test@example.test', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }
 const OTHER = '00000000-0000-0000-0000-00000000000b'
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
-const db = { taste_profile: [], suggestion_cache: [], suggestion_feedback: [], households: [], household_members: [], shopping_items: [], categories: [], tags: [], recipes: [], recipe_ingredients: [], recipe_tags: [], recipe_ratings: [], cook_history: [], notes: [], prospects: [], offers: [], rooms: [], room_versions: [], room_items: [] }
+const db = { taste_profile: [], suggestion_cache: [], suggestion_feedback: [], households: [], household_members: [], shopping_items: [], categories: [], tags: [], recipes: [], recipe_ingredients: [], recipe_tags: [], recipe_ratings: [], cook_history: [], notes: [], prospects: [], offers: [], rooms: [], room_versions: [], room_items: [], calendar_events: [], calendar_sources: [] }
 const now = () => new Date().toISOString()
 const defaults = {
   shopping_items: () => ({ id: uuid(), checked: false, checked_at: null, created_by: USER.id, created_at: now(), category: 'Sonstiges' }),
@@ -125,6 +125,13 @@ const server = http.createServer(async (req, res) => {
     if (body.action === 'suggest') { const h = db.households[0].id; db.suggestion_cache = [{ household_id: h, suggestions: list, created_at: now() }] }
     return send(200, { suggestions: list })
   }
+  if (p === '/functions/v1/import-recipe' && body?.action === 'calendar') {
+    // Zweiter Abruf liefert einen geaenderten Kalender: Zahnarzt verschoben, Urlaub geloescht.
+    globalThis.calendarCalls = (globalThis.calendarCalls ?? 0) + 1
+    if (!db.calendar_sources.some((s) => s.id === body.source_id)) return send(404, { error: 'Diesen Kalender-Link gibt es nicht mehr.' })
+    const ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:Testkalender\r\nBEGIN:VEVENT\r\nUID:sport@test\r\nDTSTART;TZID=Europe/Berlin:20261203T180000\r\nDTEND;TZID=Europe/Berlin:20261203T193000\r\nRRULE:FREQ=WEEKLY;BYDAY=TH\r\nSUMMARY:Sport\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:zahnarzt@test\r\nDTSTART;TZID=Europe/Berlin:20261221T093000\r\nDTEND;TZID=Europe/Berlin:20261221T101500\r\nSUMMARY:Zahnarzt\r\nLOCATION:Praxis am Markt\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:urlaub@test\r\nDTSTART;VALUE=DATE:20261228\r\nDTEND;VALUE=DATE:20270102\r\nSUMMARY:Urlaub\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
+    return send(200, { ics: globalThis.calendarCalls < 3 ? ics : ics.replace('20261221T093000', '20261221T110000').replace('20261221T101500', '20261221T114500').replace(/BEGIN:VEVENT\r\nUID:urlaub[\s\S]*?END:VEVENT\r\n/, '') })
+  }
   if (p === '/functions/v1/import-recipe' && body?.action === 'prospect') {
     const pr = db.prospects.find((x) => x.id === body.prospect_id)
     if (!pr) return send(404, { error: 'Diesen Prospekt gibt es nicht.' })
@@ -228,6 +235,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'DELETE') {
     db[table] = rows.filter((r) => !matches(r, params))
+    if (table === 'calendar_sources') db.calendar_events = db.calendar_events.filter((r) => !r.source_id || db.calendar_sources.some((x) => x.id === r.source_id))
     if (table === 'room_versions') db.room_items = db.room_items.filter((r) => db.room_versions.some((x) => x.id === r.version_id))
     if (table === 'recipes') for (const t of ['recipe_ingredients', 'recipe_tags', 'recipe_ratings', 'cook_history']) db[t] = db[t].filter((r) => db.recipes.some((x) => x.id === r.recipe_id))
     return send(204)

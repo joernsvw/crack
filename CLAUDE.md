@@ -124,7 +124,19 @@ der Raumform enthalten, nicht als eigenes Objekt. Sync in `usePlanner.ts`: Möbe
 eigene Änderungen werden über `client_id` übersprungen, beim Ziehen wird höchstens alle 250 ms geschrieben.
 Rückgängig/Wiederholen gilt je Gerät und Version und wird beim Versionswechsel geleert.
 
+Kalender (`/kalender`, fünfter Tab): Monatsansicht mit Markern und Tagesliste, Agenda, Termine mit Wiederholung
+(`rrule` als iCalendar-Regel) und Zuordnung über zwei Häkchen (`owner_id` leer = gemeinsam). Logik ohne React in
+`src/features/calendar/`: `time.ts` (immer Europe/Berlin, Sommer-/Winterzeit), `recurrence.ts` (eigene Auflösung von
+RRULE, bewusst ohne Bibliothek; unbekannte Sonderregeln wie BYSETPOS zeigen nur den ersten Termin), `ics.ts` (Einlesen),
+`model.ts` (Vorkommen je Tag, Abgleich beim Import). Import: Jede Person hinterlegt Lese-Links in `calendar_sources`
+(nur für sie selbst lesbar). Der Knopf ruft sie über `action: 'calendar'` der Edge Function ab (wegen CORS, ohne KI und
+ohne Tageslimit), zeigt „X neu, Y geändert, Z gelöscht“ und übernimmt nach Bestätigung nach `calendar_events`.
+Abgleich über UID und Inhalts-Prüfsumme (`ext_hash`), ein eindeutiger Index verhindert Duplikate. Importierte Termine
+sind in der App nur lesbar. Termine außerhalb des gewählten Zeitraums werden beim Import aufgeräumt.
+
 Offen, jeweils noch zu beobachten:
+- Kalender-Import: nur mit der Attrappe geprüft. Mit echten Links von iCloud und Google ausprobieren, ebenso das
+  Wischen zwischen Monaten am Handy.
 - Raumplaner: Echtzeit zwischen zwei Geräten und die Geschwindigkeit auf iPhone und Android sind nur lokal mit der
   Attrappe geprüft (die kann kein Realtime). Mit beiden Handys ausprobieren.
 - Am iPhone kam bei einem TikTok-Link einmal „0“ heraus. Vermutete Ursache behoben (leere Seite ging an die KI, keine
@@ -143,6 +155,11 @@ Bewusste Entscheidungen, die nicht neu aufgerollt werden sollten:
   Es betrifft die ganze Adresse. Der Besitzer nutzt eine Verknüpfung und will nichts Weiteres. Option, falls er es doch
   möchte: eigene Adresse über eine kostenlose GitHub-Organisation. Website-Daten dort nie löschen lassen, andere Apps
   (Training) speichern ihre Daten im selben Bereich.
+- **Kalender ohne Export** (entschieden am 17.12.2026): Der Kalender-Tab holt Termine per Button über einen Lese-Link aus
+  dem Handy-Kalender (am Samsung nur für Google-Kalender). In den Handy-Kalender zurückschreiben gibt es bewusst nicht:
+  Als Web-App ginge das nur per .ics-Datei oder als abonnierter Kalender (Google holt den nur alle 12 bis 24 Stunden ab),
+  eine native App bräuchte am iPhone einen Mac und ein Entwicklerkonto. Der Besitzer will nur, was mit einem Button geht,
+  keine Dateien. Deshalb auch keine Erinnerungen: Die Web-App kann nicht selbst klingeln.
 - **Keine Bildbearbeitung per KI:** Claude erzeugt keine Bilder, ein zweiter Dienst wäre kostenpflichtig, das wurde abgelehnt.
 - **Rezeptmengen** bleiben im Original, die Umrechnung steht daneben. Erfunden wird nichts, außer jemand wünscht es
   ausdrücklich unter „Mit KI anpassen“.
