@@ -28,12 +28,12 @@ function timeText(occurrence: Occurrence, day: Day): string {
   return 'Ganztägig'
 }
 
-function EventRow({ occurrence, day, members, onOpen }: { occurrence: Occurrence; day: Day; members: Member[]; onOpen: (event: CalEvent) => void }) {
+function EventRow({ occurrence, day, members, onOpen }: { occurrence: Occurrence; day: Day; members: Member[]; onOpen: (occurrence: Occurrence) => void }) {
   const { event } = occurrence
   const owner = members.find((member) => member.user_id === event.owner_id)
   return (
     <li>
-      <button className="flex w-full items-stretch gap-3 px-3 py-2.5 text-left active:bg-surface-2" onClick={() => onOpen(event)}>
+      <button className="flex w-full items-stretch gap-3 px-3 py-2.5 text-left active:bg-surface-2" onClick={() => onOpen(occurrence)}>
         <span className="w-1.5 shrink-0 rounded-full" style={{ background: eventColor(event, members) }} aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 font-semibold">
@@ -67,7 +67,7 @@ export function CalendarPage() {
   const [month, setMonth] = useState({ y: now.y, m: now.m })
   const [selected, setSelected] = useState<Day>(now)
   const [hidden, setHidden] = useState<string[]>([])
-  const [editing, setEditing] = useState<{ event: CalEvent | null } | null>(null)
+  const [editing, setEditing] = useState<{ event: CalEvent | null; start: number | null } | null>(null)
   const [importing, setImporting] = useState(false)
   const touch = useRef<{ x: number; y: number } | null>(null)
 
@@ -147,7 +147,7 @@ export function CalendarPage() {
             <button className="btn btn-soft h-10 !min-h-0 !px-3 text-sm" onClick={goToday}>
               Heute
             </button>
-            <button className="icon-btn text-primary" aria-label="Neuer Termin" onClick={() => setEditing({ event: null })}>
+            <button className="icon-btn text-primary" aria-label="Neuer Termin" onClick={() => setEditing({ event: null, start: null })}>
               <Plus size={26} />
             </button>
           </>
@@ -248,20 +248,20 @@ export function CalendarPage() {
 
             <h3 className="mb-1 mt-4 px-1 text-sm font-semibold text-muted">{dayTitle(selected, selected.y !== now.y)}</h3>
             {dayList.length === 0 ? (
-              <button className="card w-full px-4 py-4 text-left text-muted" onClick={() => setEditing({ event: null })}>
+              <button className="card w-full px-4 py-4 text-left text-muted" onClick={() => setEditing({ event: null, start: null })}>
                 Keine Termine. Tippen, um einen anzulegen.
               </button>
             ) : (
               <ul className="card divide-y divide-line overflow-hidden">
                 {dayList.map((occurrence) => (
-                  <EventRow key={`${occurrence.event.id}-${occurrence.start}`} occurrence={occurrence} day={selected} members={members} onOpen={(event) => setEditing({ event })} />
+                  <EventRow key={`${occurrence.event.id}-${occurrence.start}`} occurrence={occurrence} day={selected} members={members} onOpen={(opened) => setEditing({ event: opened.event, start: opened.start })} />
                 ))}
               </ul>
             )}
           </>
         ) : agenda.length === 0 ? (
           <EmptyState icon={CalendarDays} title="Keine kommenden Termine" text="In den nächsten Monaten steht nichts an.">
-            <button className="btn btn-primary" onClick={() => setEditing({ event: null })}>
+            <button className="btn btn-primary" onClick={() => setEditing({ event: null, start: null })}>
               Termin anlegen
             </button>
           </EmptyState>
@@ -277,7 +277,7 @@ export function CalendarPage() {
                   </h3>
                   <ul className="card divide-y divide-line overflow-hidden">
                     {list.map((occurrence) => (
-                      <EventRow key={`${occurrence.event.id}-${occurrence.start}`} occurrence={occurrence} day={day} members={members} onOpen={(event) => setEditing({ event })} />
+                      <EventRow key={`${occurrence.event.id}-${occurrence.start}`} occurrence={occurrence} day={day} members={members} onOpen={(opened) => setEditing({ event: opened.event, start: opened.start })} />
                     ))}
                   </ul>
                 </section>
@@ -290,6 +290,7 @@ export function CalendarPage() {
       {editing && (
         <EventSheet
           event={editing.event}
+          occurrenceStart={editing.start}
           day={selected}
           householdId={householdId}
           members={members}

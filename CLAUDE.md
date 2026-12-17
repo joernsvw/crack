@@ -133,6 +133,9 @@ RRULE, bewusst ohne Bibliothek; unbekannte Sonderregeln wie BYSETPOS zeigen nur 
 ohne Tageslimit), zeigt „X neu, Y geändert, Z gelöscht“ und übernimmt nach Bestätigung nach `calendar_events`.
 Abgleich über UID und Inhalts-Prüfsumme (`ext_hash`), ein eindeutiger Index verhindert Duplikate. Importierte Termine
 sind in der App nur lesbar. Termine außerhalb des gewählten Zeitraums werden beim Import aufgeräumt.
+Ausnahmen eigener Serien stehen in `exdates`: Im Termin-Dialog als Liste von Tagen, beim Löschen eines Serientermins
+fragt der Dialog „nur dieser Termin“ oder „alle“. Die Zeitpunkte werden bei jedem Speichern aus Tag und Uhrzeit der Serie
+neu berechnet, damit sie nach einer geänderten Uhrzeit weiter passen.
 
 Offen, jeweils noch zu beobachten:
 - Kalender-Import: nur mit der Attrappe geprüft. Mit echten Links von iCloud und Google ausprobieren, ebenso das

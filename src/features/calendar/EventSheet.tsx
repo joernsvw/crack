@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Repeat, Trash2 } from 'lucide-react'
+import { Plus, Repeat, Trash2, X } from 'lucide-react'
 import { ErrorBox, Sheet } from '../../components/ui'
 import type { Member } from '../../lib/types'
 import { deleteEvent, EVENT_COLORS, eventColor, saveEvent } from './data'
 import type { CalEvent } from './model'
 import { buildRule, describeRule, parseRule, type Freq } from './recurrence'
-import { addDays, DAY_MS, dayKey, dayMs, dayTitle, fromWall, msDay, parseDayKey, timeKey, toWall, ZONE, type Day } from './time'
+import { addDays, DAY_MS, dayKey, dayMs, dayTitle, fromWall, msDay, parseDayKey, shortDate, timeKey, toWall, ZONE, type Day } from './time'
 
 interface Draft {
   title: string
@@ -18,6 +18,8 @@ interface Draft {
   note: string
   repeat: Freq | ''
   until: string
+  /** Tage, an denen die Serie ausfällt (als "YYYY-MM-DD"). */
+  exceptions: string[]
   owners: string[]
   color: string | null
 }
@@ -43,6 +45,7 @@ function toDraft(event: CalEvent | null, day: Day, members: Member[]): Draft {
       note: '',
       repeat: '',
       until: '',
+      exceptions: [],
       owners: members.map((member) => member.user_id),
       color: null,
     }
@@ -63,6 +66,7 @@ function toDraft(event: CalEvent | null, day: Day, members: Member[]): Draft {
     note: event.note ?? '',
     repeat: rule?.freq ?? '',
     until: until ? `${until[1]}-${until[2]}-${until[3]}` : '',
+    exceptions: event.exdates.map((value) => dayKey(event.all_day ? msDay(Date.parse(value)) : toWall(Date.parse(value)))).sort(),
     owners: event.owner_id ? [event.owner_id] : members.map((member) => member.user_id),
     color: event.color,
   }
@@ -76,6 +80,8 @@ const wallOf = (day: string, time: string) => {
 interface Props {
   /** null legt einen neuen Termin an. */
   event: CalEvent | null
+  /** Beginn des angetippten Vorkommens, damit sich bei Serien genau dieser Termin löschen lässt. */
+  occurrenceStart?: number | null
   day: Day
   householdId: string
   members: Member[]
@@ -83,8 +89,10 @@ interface Props {
   onSaved: () => void
 }
 
-export function EventSheet({ event, day, householdId, members, onClose, onSaved }: Props) {
+export function EventSheet({ event, occurrenceStart = null, day, householdId, members, onClose, onSaved }: Props) {
   const [draft, setDraft] = useState(() => toDraft(event, day, members))
+  const [newException, setNewException] = useState('')
+  const [askDelete, setAskDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const set = (patch: Partial<Draft>) => setDraft((old) => ({ ...old, ...patch }))
@@ -155,7 +163,12 @@ export function EventSheet({ event, day, householdId, members, onClose, onSaved 
       end_at: new Date(end).toISOString(),
       tz: ZONE,
       rrule: draft.repeat ? buildRule(draft.repeat, draft.until || null) : null,
-      exdates: [],
+      // Ausnahmen hängen an der Uhrzeit der Serie: bei jedem Speichern aus den Tagen neu berechnen.
+      exdates: draft.repeat
+        ? [...new Set(draft.exceptions)]
+            .filter((key) => key >= draft.startDay && (!draft.until || key <= draft.until))
+            .map((key) => new Date(draft.allDay ? dayMs(parseDayKey(key)) : fromWall(wallOf(key, draft.startTime))).toISOString())
+        : [],
       color: draft.color,
       source: 'app',
       source_id: null,
@@ -173,18 +186,38 @@ export function EventSheet({ event, day, householdId, members, onClose, onSaved 
     }
   }
 
-  const remove = async () => {
-    if (!event) return
-    if (!window.confirm(event.rrule ? `„${event.title}“ mit allen Wiederholungen löschen?` : `„${event.title}“ löschen?`)) return
+  const run = async (action: () => Promise<void>) => {
     setBusy(true)
+    setError(null)
     try {
-      await deleteEvent(event.id)
+      await action()
       onSaved()
     } catch (err) {
       setError((err as Error).message)
       setBusy(false)
     }
   }
+
+  const remove = () => {
+    if (!event) return
+    // Bei Serien erst fragen, ob nur dieser Termin oder alle gemeint sind.
+    if (event.rrule) return setAskDelete(true)
+    if (window.confirm(`„${event.title}“ löschen?`)) void run(() => deleteEvent(event.id))
+  }
+
+  /** Nimmt nur das angetippte Vorkommen aus der Serie, alle anderen bleiben. */
+  const removeOne = () => {
+    if (!event || occurrenceStart === null) return
+    const skipped = new Date(occurrenceStart).toISOString()
+    void run(() => saveEvent({ ...event, exdates: [...new Set([...event.exdates, skipped])] }))
+  }
+
+  const addException = () => {
+    if (!newException || draft.exceptions.includes(newException)) return
+    set({ exceptions: [...draft.exceptions, newException].sort() })
+    setNewException('')
+  }
+  const occurrenceDay = occurrenceStart === null ? null : event?.all_day ? msDay(occurrenceStart) : toWall(occurrenceStart)
 
   /** Verschiebt das Ende mit, wenn der Beginn geändert wird, damit die Dauer gleich bleibt. */
   const changeStartDay = (value: string) => {
@@ -268,6 +301,33 @@ export function EventSheet({ event, day, householdId, members, onClose, onSaved 
         </div>
         {event?.rrule && <p className="-mt-2 text-sm text-muted">Änderungen gelten für alle Termine dieser Serie.</p>}
 
+        {draft.repeat && (
+          <div>
+            <span className="label">Ausnahmen: an diesen Tagen fällt der Termin aus</span>
+            {draft.exceptions.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {draft.exceptions.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className="chip"
+                    aria-label={`Ausnahme ${shortDate(parseDayKey(key))} entfernen`}
+                    onClick={() => set({ exceptions: draft.exceptions.filter((entry) => entry !== key) })}
+                  >
+                    {shortDate(parseDayKey(key))} <X size={14} aria-hidden />
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <input className="input" type="date" aria-label="Ausnahme-Tag" min={draft.startDay} max={draft.until || undefined} value={newException} onChange={(e) => setNewException(e.target.value)} />
+              <button type="button" className="btn btn-soft" aria-label="Ausnahme hinzufügen" disabled={!newException} onClick={addException}>
+                <Plus size={20} />
+              </button>
+            </div>
+          </div>
+        )}
+
         <input className="input" aria-label="Ort" placeholder="Ort" maxLength={300} value={draft.location} onChange={(e) => set({ location: e.target.value })} />
         <textarea className="input" aria-label="Notiz" placeholder="Notiz" rows={3} maxLength={4000} value={draft.note} onChange={(e) => set({ note: e.target.value })} />
 
@@ -291,9 +351,25 @@ export function EventSheet({ event, day, householdId, members, onClose, onSaved 
         </div>
 
         {error && <ErrorBox message={error} />}
+        {askDelete && event && (
+          <div className="card space-y-2 p-3">
+            <p className="font-semibold">Was soll gelöscht werden?</p>
+            {occurrenceDay && (
+              <button type="button" className="btn btn-danger w-full" disabled={busy} onClick={removeOne}>
+                Nur der Termin am {shortDate(occurrenceDay)}
+              </button>
+            )}
+            <button type="button" className="btn btn-danger w-full" disabled={busy} onClick={() => void run(() => deleteEvent(event.id))}>
+              Alle Termine der Serie
+            </button>
+            <button type="button" className="btn btn-soft w-full" disabled={busy} onClick={() => setAskDelete(false)}>
+              Abbrechen
+            </button>
+          </div>
+        )}
         <div className="flex gap-2">
           {event && (
-            <button type="button" className="btn btn-danger" aria-label="Termin löschen" disabled={busy} onClick={() => void remove()}>
+            <button type="button" className="btn btn-danger" aria-label="Termin löschen" disabled={busy} onClick={remove}>
               <Trash2 size={20} />
             </button>
           )}

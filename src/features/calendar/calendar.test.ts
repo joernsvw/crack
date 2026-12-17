@@ -279,4 +279,18 @@ describe('Termine im Kalender', () => {
     expect(titles('2027-01-01')).toEqual(['Urlaub', 'Silvester'])
     expect(titles('2027-01-02')).toEqual([])
   })
+  it('lässt einzelne Termine einer eigenen Serie ausfallen, auch über die Zeitumstellung', () => {
+    const weekly: CalEvent = {
+      ...own,
+      id: 'serie',
+      title: 'Chor',
+      start_at: iso(berlin(2026, 3, 12, 18)),
+      end_at: iso(berlin(2026, 3, 12, 19)),
+      rrule: 'FREQ=WEEKLY',
+      // Ausnahmen wie im Termin-Dialog: Tag plus Uhrzeit der Serie in deutscher Zeit.
+      exdates: [iso(berlin(2026, 3, 19, 18)), iso(berlin(2026, 4, 2, 18))],
+    }
+    const days = [...groupByDay(occurrencesInRange([weekly], berlin(2026, 3, 1), berlin(2026, 4, 20))).keys()].sort()
+    expect(days).toEqual(['2026-03-12', '2026-03-26', '2026-04-09', '2026-04-16'])
+  })
 })
