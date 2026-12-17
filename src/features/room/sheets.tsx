@@ -80,7 +80,8 @@ export function CatalogSheet({
     event.preventDefault()
     onAdd({ kind: 'floor', type: 'box', name: custom.name.trim() || 'Möbel', w: custom.w, d: custom.d, h: custom.h, z: 0, color: custom.color, props: {} })
   }
-  const add = ({ key: _key, ...entry }: CatalogEntry) => onAdd(entry)
+  const add = ({ key: _key, favorite: _favorite, note: _note, ...entry }: CatalogEntry) => onAdd(entry)
+  const favorites = CATALOG.filter((entry) => entry.favorite)
   return (
     <Sheet title="Möbel" onClose={onClose}>
       {missing.length > 0 && (
@@ -100,9 +101,25 @@ export function CatalogSheet({
           </div>
         </section>
       )}
+      {favorites.length > 0 && (
+        <section className="mt-2">
+          <h3 className="font-bold">Favoriten</h3>
+          <div className="mt-2 grid gap-2">
+            {favorites.map((entry) => (
+              <button key={entry.key} className="card flex min-h-16 items-center gap-3 px-3 py-2 text-left ring-1 ring-primary active:bg-surface-2" onClick={() => add(entry)}>
+                <span className="h-9 w-9 shrink-0 rounded-lg border border-line" style={{ background: entry.color }} />
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{entry.name}</span>
+                  <span className="block text-xs text-muted">{entry.note ?? dims(entry)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <h3 className="mt-5 font-bold">Neues Möbel</h3>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        {CATALOG.map((entry) => (
+        {CATALOG.filter((entry) => !entry.favorite).map((entry) => (
           <button key={entry.key} className="card flex min-h-14 items-center gap-2 px-3 py-2 text-left active:bg-surface-2" onClick={() => add(entry)}>
             <span className="h-7 w-7 shrink-0 rounded border border-line" style={{ background: entry.color }} />
             <span className="min-w-0">
@@ -167,7 +184,7 @@ export function ItemSheet({ item, onSave, onClose }: { item: RoomItem; onSave: (
         <div className="grid grid-cols-2 gap-2">
           {item.kind === 'wall' && <Num label="Unterkante über Boden" min={0} value={draft.z} onChange={(z) => set({ z })} />}
           {item.type === 'rail' && <Num label="Höhe der Stange" min={1} value={draft.props.railH ?? draft.z + draft.h} onChange={(railH) => setProp({ railH })} />}
-          {item.type === 'bed' && <Num label="Höhe Kopfteil" min={0} value={draft.props.headH ?? draft.h} onChange={(headH) => setProp({ headH })} />}
+          {(item.type === 'bed' || item.type === 'boxbed') && <Num label="Höhe Kopfteil" min={0} value={draft.props.headH ?? draft.h} onChange={(headH) => setProp({ headH })} />}
           {(item.kind !== 'floor' || item.type === 'desk') && (
             <Num label="Möbel darunter bis Höhe" min={0} value={draft.props.clear ?? draft.z} onChange={(clear) => setProp({ clear })} />
           )}

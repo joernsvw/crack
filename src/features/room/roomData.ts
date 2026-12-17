@@ -160,6 +160,10 @@ export function baseItems(): NewItem[] {
 
 export interface CatalogEntry extends Omit<NewItem, 'x' | 'y' | 'rot'> {
   key: string
+  /** Favoriten stehen im Katalog ganz oben, zum Beispiel konkrete Möbel, die ihr kaufen wollt. */
+  favorite?: boolean
+  /** Kurze Zusatzzeile im Katalog. */
+  note?: string
 }
 
 const entry = (
@@ -175,6 +179,13 @@ const entry = (
 
 /** Vorgefertigte Möbel mit Standardmaßen. Alle Maße lassen sich nach dem Hinzufügen ändern. */
 export const CATALOG: CatalogEntry[] = [
+  // Boxbett mit gepolstertem Kopfteil und Bettkasten, Maße laut Produktseite des Händlers (Stand 17.12.2026):
+  // gesamt ca. 224 x 227 x 112 (B x L x H), Liegefläche 200 x 200, Liegehöhe ca. 65, Kopfteil ca. 112.
+  entry('boxbed-200', 'Boxbett 200 x 200 (Anthrazit)', 'boxbed', 224, 227, 65, '#4a4f58', {
+    props: { headH: 112 },
+    favorite: true,
+    note: 'Gesamt 224 × 227, Kopfteil 112 hoch',
+  }),
   entry('bed-140', 'Bett 140 x 200', 'bed', 150, 210, 40, '#6b5847', { props: { headH: 95 } }),
   entry('bed-160', 'Bett 160 x 200', 'bed', 170, 210, 40, '#6b5847', { props: { headH: 95 } }),
   entry('bed-180', 'Bett 180 x 200', 'bed', 190, 210, 40, '#6b5847', { props: { headH: 95 } }),

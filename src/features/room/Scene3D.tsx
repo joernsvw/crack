@@ -618,6 +618,55 @@ function Shape({ item, color, ceiling }: { item: RoomItem; color: string; ceilin
         </>
       )
     }
+    case 'boxbed': {
+      // Boxbett: dick gepolsterter Rahmen mit senkrechter Steppung rundum, Kopfteil mit Kissenfeldern,
+      // dunkle Matratze und heller Topper. h ist die Liegehöhe, headH die Höhe des Kopfteils.
+      const head = item.props.headH ?? h + 45
+      const headD = Math.min(16, d * 0.08)
+      const rim = Math.min(12, w * 0.055)
+      const boxTop = Math.max(10, h - 24)
+      const feet = 2.5
+      const groove = shade(color, -0.35)
+      const lieW = w - rim * 2
+      const lieD = d - headD - rim
+      const lieZ = -d / 2 + headD + lieD / 2
+      const sideCount = Math.max(3, Math.round(d / 38))
+      const frontCount = Math.max(3, Math.round(w / 38))
+      const cols = Math.max(3, Math.round(w / 45))
+      const rows = head - boxTop > 50 ? 2 : 1
+      return (
+        <>
+          {/* Rahmen mit Bettkasten */}
+          <Box p={[0, feet + (boxTop - feet) / 2, headD / 2]} s={[w, boxTop - feet, d - headD]} c={color} />
+          {/* Steppnähte: Fußende und beide Seiten */}
+          {Array.from({ length: frontCount - 1 }, (_, i) => (
+            <Box key={`f${i}`} p={[-w / 2 + ((i + 1) * w) / frontCount, feet + (boxTop - feet) / 2, d / 2 + 0.2]} s={[1.2, boxTop - feet - 3, 0.8]} c={groove} />
+          ))}
+          {[-1, 1].flatMap((side) =>
+            Array.from({ length: sideCount - 1 }, (_, i) => (
+              <Box
+                key={`s${side}${i}`}
+                p={[side * (w / 2 + 0.2), feet + (boxTop - feet) / 2, -d / 2 + headD + ((i + 1) * (d - headD)) / sideCount]}
+                s={[0.8, boxTop - feet - 3, 1.2]}
+                c={groove}
+              />
+            )),
+          )}
+          {/* Matratze und Topper */}
+          <Box p={[0, boxTop + (h - 8 - boxTop) / 2, lieZ]} s={[lieW, h - 8 - boxTop, lieD]} c={shade(color, -0.3)} />
+          <Box p={[0, h - 4, lieZ]} s={[lieW - 4, 8, lieD - 4]} c="#efece4" />
+          {[-1, 1].map((side) => (
+            <Box key={side} p={[side * lieW * 0.24, h + 5, -d / 2 + headD + 26]} s={[lieW * 0.38, 10, 36]} c="#f8f6f1" />
+          ))}
+          {/* Kopfteil mit Kissenfeldern */}
+          <Box p={[0, feet + (head - feet) / 2, -d / 2 + headD / 2]} s={[w, head - feet, headD]} c={color} />
+          {Array.from({ length: cols - 1 }, (_, i) => (
+            <Box key={`c${i}`} p={[-w / 2 + ((i + 1) * w) / cols, (boxTop + head) / 2, -d / 2 + headD + 0.2]} s={[1.2, head - boxTop - 3, 0.8]} c={groove} />
+          ))}
+          {rows === 2 && <Box p={[0, (boxTop + head) / 2, -d / 2 + headD + 0.2]} s={[w - 3, 1.2, 0.8]} c={groove} />}
+        </>
+      )
+    }
     case 'desk': {
       const clear = Math.min(item.props.clear ?? 0, h - 3)
       if (clear <= 0) return <Box p={[0, h / 2, 0]} s={[w, h, d]} c={color} />
@@ -749,7 +798,7 @@ function Item3D({ item, ceiling, selected, status, label, canEdit, controls, gra
   const [bottom, top] = extent(item)
   // Greif-Fläche: beim Bett nur bis zur Matratze. Das hohe Kopfteil würde sonst alles daneben verdecken,
   // zum Beispiel den Nachttisch.
-  const grabTop = item.type === 'bed' ? Math.min(top, item.h + 8) : top
+  const grabTop = item.type === 'bed' || item.type === 'boxbed' ? Math.min(top, item.h + 8) : top
   const height = Math.max(grabTop - bottom, 4)
   const plate = status === 'collision' ? STATUS_COLOR.collision : selected ? STATUS_COLOR.selected : status === 'warn' ? STATUS_COLOR.warn : null
 

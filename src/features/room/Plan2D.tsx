@@ -167,7 +167,7 @@ export function Plan2D(props: ViewProps) {
     return (
       <g key={item.id}>
         {body}
-        {item.type === 'bed' && (
+        {(item.type === 'bed' || item.type === 'boxbed') && (
           <polygon
             points={path([rect[0], rect[1], { x: rect[1].x + uy.x * 6, y: rect[1].y + uy.y * 6 }, { x: rect[0].x + uy.x * 6, y: rect[0].y + uy.y * 6 }])}
             fill="rgba(0,0,0,0.35)"

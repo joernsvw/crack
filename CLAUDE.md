@@ -132,6 +132,8 @@ ausgewählte Möbel, zwei Finger zoomen, drehen (Ansicht oder ausgewähltes Bode
 und kippen. OrbitControls ist nur noch für die Maus da. Die Greif-Fläche des Betts reicht nur bis zur Matratze, sonst
 verdeckt sie den Nachttisch. Möbel docken bündig an Nachbarn an (`snapToItems`, 6 cm, nur gerade stehende). Knopf
 „Fertig“ hebt die Auswahl auf, Knopf „Möbel“ zeigt Stücke aus `baseItems()`, die in der Version fehlen (`missingItems`).
+Favoriten im Katalog (`favorite: true` in `CATALOG`) stehen ganz oben. Erster Favorit: Boxbett 200 x 200 als eigener
+3D-Typ `boxbed` (224 x 227, Liegehöhe 65, Kopfteil 112, Maße von der Produktseite des Händlers).
 
 Kalender (`/kalender`, fünfter Tab): Monatsansicht mit Markern und Tagesliste, Agenda, Termine mit Wiederholung
 (`rrule` als iCalendar-Regel) und Zuordnung über zwei Häkchen (`owner_id` leer = gemeinsam). Logik ohne React in
