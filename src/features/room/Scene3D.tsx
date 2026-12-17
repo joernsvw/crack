@@ -1,0 +1,637 @@
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { segHit, type Edge, type RoomGeo } from './geometry'
+import type { ItemStatus, RoomItem } from './types'
+import { STATUS_COLOR, type ViewProps } from './view'
+
+// Einheit der Szene ist cm. Draufsicht-x bleibt x, Draufsicht-y wird zur Tiefe (z), die Höhe ist y.
+// Alle Körper teilen sich wenige Grundformen und werden nur skaliert: Das hält die Szene auf dem Handy leicht.
+const BOX = new THREE.BoxGeometry(1, 1, 1)
+const CYLINDER = new THREE.CylinderGeometry(1, 1, 1, 20)
+const TAPER = new THREE.CylinderGeometry(0.75, 1, 1, 20)
+const CONE = new THREE.ConeGeometry(1, 1, 20)
+const SPHERE = new THREE.SphereGeometry(1, 20, 14)
+
+type V3 = [number, number, number]
+type Controls = RefObject<OrbitControls | null>
+
+function Box({ p, s, c, o, r }: { p: V3; s: V3; c: string; o?: number; r?: V3 }) {
+  return (
+    <mesh geometry={BOX} position={p} scale={s} rotation={r}>
+      <meshLambertMaterial color={c} transparent={o !== undefined} opacity={o ?? 1} depthWrite={o === undefined} />
+    </mesh>
+  )
+}
+
+function Round({ p, radius, h, c, r, geometry = CYLINDER }: { p: V3; radius: number; h: number; c: string; r?: V3; geometry?: THREE.BufferGeometry }) {
+  return (
+    <mesh geometry={geometry} position={p} scale={[radius, h, radius]} rotation={r}>
+      <meshLambertMaterial color={c} />
+    </mesh>
+  )
+}
+
+function Blob({ p, s, c }: { p: V3; s: V3; c: string }) {
+  return (
+    <mesh geometry={SPHERE} position={p} scale={s}>
+      <meshLambertMaterial color={c} />
+    </mesh>
+  )
+}
+
+function shade(color: string, amount: number): string {
+  const c = new THREE.Color(color)
+  return '#' + c.lerp(new THREE.Color(amount < 0 ? '#000000' : '#ffffff'), Math.abs(amount)).getHexString()
+}
+
+function tint(color: string, status: ItemStatus | undefined): string {
+  if (status !== 'collision') return color
+  return '#' + new THREE.Color(color).lerp(new THREE.Color(STATUS_COLOR.collision), 0.6).getHexString()
+}
+
+function makeLabel(text: string, background: string, foreground: string) {
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')!
+  const font = '600 44px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
+  ctx.font = font
+  canvas.width = Math.ceil(ctx.measureText(text).width) + 40
+  canvas.height = 68
+  ctx.font = font
+  ctx.fillStyle = background
+  if (ctx.roundRect) {
+    ctx.beginPath()
+    ctx.roundRect(0, 0, canvas.width, canvas.height, 18)
+    ctx.fill()
+  } else {
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  ctx.fillStyle = foreground
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 3)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return { texture, aspect: canvas.width / canvas.height }
+}
+
+function Label({ text, position, height = 0.021, background = 'rgba(31,42,34,0.8)' }: { text: string; position: V3; height?: number; background?: string }) {
+  const { texture, aspect } = useMemo(() => makeLabel(text, background, '#ffffff'), [text, background])
+  useEffect(() => () => texture.dispose(), [texture])
+  return (
+    <sprite position={position} scale={[height * aspect, height, 1]} renderOrder={20}>
+      {/* Feste Bildschirmgroesse: Die Schrift bleibt lesbar, egal wie weit die Kamera weg ist. */}
+      <spriteMaterial map={texture} depthTest={false} transparent sizeAttenuation={false} />
+    </sprite>
+  )
+}
+
+/** Steckdosen-Symbol: bleibt sichtbar, auch wenn ein Möbel davor steht. */
+function makeOutletTexture(covered: boolean) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = covered ? STATUS_COLOR.warn : '#f4c542'
+  ctx.strokeStyle = '#1f2a22'
+  ctx.lineWidth = 5
+  ctx.beginPath()
+  ctx.arc(32, 32, 27, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#1f2a22'
+  for (const x of [22, 42]) {
+    ctx.beginPath()
+    ctx.arc(x, 32, 5, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+function makeFloorTexture(color: string) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = color
+  ctx.fillRect(0, 0, 256, 256)
+  // Dielen: 8 Reihen, versetzte Stöße, leicht unterschiedliche Töne.
+  for (let row = 0; row < 8; row++) {
+    const offset = (row * 97) % 256
+    for (let i = 0; i < 2; i++) {
+      const x = (offset + i * 128) % 256
+      ctx.fillStyle = `rgba(${(row * 5 + i * 3) % 2 ? '255,255,255' : '90,60,20'},${0.04 + ((row + i) % 3) * 0.025})`
+      ctx.fillRect(x, row * 32, 128, 32)
+      ctx.fillRect(x - 256, row * 32, 128, 32)
+      ctx.fillStyle = 'rgba(70,45,15,0.28)'
+      ctx.fillRect(x, row * 32, 1.5, 32)
+    }
+    ctx.fillStyle = 'rgba(70,45,15,0.22)'
+    ctx.fillRect(0, row * 32, 256, 1.5)
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  // Die Bodenfläche nutzt cm als Texturkoordinaten: ein Kachelbild deckt 160 x 160 cm.
+  texture.repeat.set(1 / 160, 1 / 160)
+  return texture
+}
+
+function flatShape(points: { x: number; y: number }[]) {
+  return new THREE.ShapeGeometry(new THREE.Shape(points.map((p) => new THREE.Vector2(p.x, p.y))))
+}
+
+function Rig({ room, controls }: { room: RoomGeo; controls: Controls }) {
+  const { camera, gl, size, invalidate } = useThree()
+  const bounds = useRef(room.bounds)
+  const fitted = useRef(false)
+
+  useEffect(() => {
+    const orbit = new OrbitControls(camera, gl.domElement)
+    orbit.maxPolarAngle = Math.PI / 2 - 0.06
+    orbit.minDistance = 120
+    const onChange = () => invalidate()
+    orbit.addEventListener('change', onChange)
+    controls.current = orbit
+    fitted.current = false
+    return () => {
+      orbit.removeEventListener('change', onChange)
+      orbit.dispose()
+      controls.current = null
+    }
+  }, [camera, gl, invalidate, controls])
+
+  // Die Startansicht erst setzen, wenn die Fläche ihre Größe kennt: Abstand so, dass der Raum auch im Hochformat passt.
+  useEffect(() => {
+    const orbit = controls.current
+    if (!orbit || fitted.current || size.width < 2 || size.height < 2) return
+    fitted.current = true
+    const { minX, minY, maxX, maxY } = bounds.current
+    orbit.target.set((minX + maxX) / 2, 40, (minY + maxY) / 2)
+    const vertical = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov)
+    const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * (size.width / size.height))
+    const span = Math.max(maxX - minX, maxY - minY)
+    const distance = (span * 0.78) / Math.tan(Math.min(vertical, horizontal) / 2)
+    camera.position.copy(orbit.target).add(new THREE.Vector3(0.5, 0.8, 0.75).normalize().multiplyScalar(distance))
+    orbit.maxDistance = distance * 2
+    orbit.update()
+    // Beim ersten Aufbau nimmt die Szene noch keine Zeichenauftraege an: im naechsten Bild erneut anstossen.
+    const frame = requestAnimationFrame(() => invalidate())
+    return () => cancelAnimationFrame(frame)
+  }, [camera, controls, invalidate, size])
+  return null
+}
+
+function Floor({ room }: { room: RoomGeo }) {
+  const geometry = useMemo(() => flatShape(room.outline), [room])
+  const texture = useMemo(() => makeFloorTexture(room.layout.floorColor), [room.layout.floorColor])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  useEffect(() => () => texture.dispose(), [texture])
+  return (
+    <mesh geometry={geometry} rotation={[Math.PI / 2, 0, 0]}>
+      <meshLambertMaterial map={texture} side={THREE.DoubleSide} />
+    </mesh>
+  )
+}
+
+function Zones({ room }: { room: RoomGeo }) {
+  const shapes = useMemo(() => room.zones.filter((zone) => zone.kind === 'door').map((zone) => flatShape(zone.poly)), [room])
+  useEffect(() => () => shapes.forEach((shape) => shape.dispose()), [shapes])
+  return (
+    <>
+      {shapes.map((geometry, i) => (
+        <mesh key={i} geometry={geometry} rotation={[Math.PI / 2, 0, 0]} position={[0, 0.6, 0]}>
+          <meshBasicMaterial color={STATUS_COLOR.warn} transparent opacity={0.22} depthWrite={false} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
+/** Eine Wand mit allem, was an ihr hängt. Lokal: x läuft die Wand entlang, z zeigt ins Zimmer. */
+function Wall({ edge, room }: { edge: Edge; room: RoomGeo }) {
+  const { layout } = room
+  const board = layout.baseboard
+  const doors = room.doors.filter((door) => door.edge === edge.i)
+  const boards: [number, number][] = []
+  let from = 0
+  for (const door of [...doors].sort((a, b) => a.t1 - b.t1)) {
+    if (door.t1 > from) boards.push([from, door.t1])
+    from = Math.max(from, door.t2)
+  }
+  if (from < edge.len) boards.push([from, edge.len])
+  const length = edge.len + edge.extA + edge.extB
+
+  return (
+    <>
+      {!edge.cap && <Box p={[(edge.len + edge.extB - edge.extA) / 2, layout.ceiling / 2, -edge.thickness / 2]} s={[length, layout.ceiling, edge.thickness]} c={edge.color} />}
+      {boards.map(([a, b]) => (
+        <Box key={a} p={[(a + b) / 2, board.height / 2, board.thickness / 2]} s={[b - a, board.height, board.thickness]} c="#ffffff" />
+      ))}
+      {doors.map((door) => {
+        const width = door.t2 - door.t1
+        const mid = (door.t1 + door.t2) / 2
+        const hingeAtStart = Math.abs(dotAlong(edge, door.hinge) - door.t1) < 1
+        return (
+          <group key={door.def.id}>
+            <Box p={[mid, door.def.height / 2 + 2, 0.4]} s={[width + 8, door.def.height + 4, 0.8]} c="#dcd7cc" />
+            <Box p={[mid, door.def.height / 2, 1.1]} s={[width - 6, door.def.height - 3, 1.4]} c="#f7f5f0" />
+            <Box p={[hingeAtStart ? door.t2 - 9 : door.t1 + 9, 105, 3.5]} s={[11, 2.2, 4]} c="#9a9a9a" />
+          </group>
+        )
+      })}
+      {room.windows
+        .filter((entry) => entry.edge === edge.i)
+        .map((entry) => {
+          const width = entry.t2 - entry.t1
+          const mid = (entry.t1 + entry.t2) / 2
+          return (
+            <group key={entry.def.id}>
+              <Box p={[mid, entry.def.sill + entry.def.height / 2, 0.4]} s={[width, entry.def.height, 0.8]} c="#ffffff" />
+              <Box p={[mid, entry.def.sill + entry.def.height / 2, 0.9]} s={[width - 12, entry.def.height - 12, 0.6]} c="#a7c6dc" />
+              <Box p={[mid, entry.def.sill - 1.5, 8]} s={[width + 6, 3, 16]} c="#ffffff" />
+            </group>
+          )
+        })}
+      {room.radiators
+        .filter((entry) => entry.edge === edge.i)
+        .map((entry) => (
+          <Box
+            key={entry.def.id}
+            p={[(entry.t1 + entry.t2) / 2, entry.def.bottom + entry.def.height / 2, entry.def.depth / 2 + 1]}
+            s={[entry.t2 - entry.t1, entry.def.height, entry.def.depth - 2]}
+            c="#f2f2f2"
+          />
+        ))}
+      {room.switches
+        .filter((entry) => entry.edge === edge.i)
+        .map((entry) => (
+          <Box key={entry.def.id} p={[entry.t, entry.def.height, 0.7]} s={[8, 8, 1.4]} c="#e4e1da" />
+        ))}
+    </>
+  )
+}
+
+const dotAlong = (edge: Edge, p: { x: number; y: number }) => (p.x - edge.a.x) * edge.dir.x + (p.y - edge.a.y) * edge.dir.y
+
+/** Blendet Wände aus, die zwischen Kamera und Raum stehen. */
+function Walls({ room, controls }: { room: RoomGeo; controls: Controls }) {
+  const groups = useRef<(THREE.Group | null)[]>([])
+  const faded = useRef<(boolean | undefined)[]>([])
+  const { invalidate } = useThree()
+  useEffect(() => {
+    faded.current = []
+    invalidate()
+  }, [room, invalidate])
+
+  useFrame(({ camera }) => {
+    const cam = { x: camera.position.x, y: camera.position.z }
+    const target = controls.current ? { x: controls.current.target.x, y: controls.current.target.z } : cam
+    // Die Trennwand verschwindet nur, wenn sie genau in der Blickachse steht.
+    const partitionHidden = room.edges.some((edge) => (edge.inner || edge.cap) && segHit(cam, target, edge.a, edge.b))
+    room.edges.forEach((edge, i) => {
+      const group = groups.current[i]
+      if (!group) return
+      const hide = edge.inner || edge.cap ? partitionHidden : (cam.x - edge.a.x) * edge.nIn.x + (cam.y - edge.a.y) * edge.nIn.y < 0
+      if (faded.current[i] === hide) return
+      faded.current[i] = hide
+      group.traverse((object) => {
+        const material = (object as THREE.Mesh).material as THREE.Material | undefined
+        if (!material) return
+        material.transparent = hide
+        material.opacity = hide ? 0.1 : 1
+        material.depthWrite = !hide
+        material.needsUpdate = true
+      })
+    })
+  })
+
+  return (
+    <>
+      {room.edges.map((edge, i) => (
+        <group
+          key={i}
+          ref={(group) => {
+            groups.current[i] = group
+          }}
+          position={[edge.a.x, 0, edge.a.y]}
+          rotation={[0, -Math.atan2(edge.dir.y, edge.dir.x), 0]}
+        >
+          <Wall edge={edge} room={room} />
+        </group>
+      ))}
+    </>
+  )
+}
+
+function Outlets({ room, covered }: { room: RoomGeo; covered: string[] }) {
+  const textures = useMemo(() => ({ free: makeOutletTexture(false), covered: makeOutletTexture(true) }), [])
+  useEffect(
+    () => () => {
+      textures.free.dispose()
+      textures.covered.dispose()
+    },
+    [textures],
+  )
+  return (
+    <>
+      {room.outlets.map((outlet) => {
+        const n = room.edges[outlet.edge].nIn
+        return (
+          <sprite key={outlet.def.id} position={[outlet.at.x + n.x * 2, outlet.def.height, outlet.at.y + n.y * 2]} scale={[12, 12, 1]} renderOrder={15}>
+            <spriteMaterial map={covered.includes(outlet.def.id) ? textures.covered : textures.free} depthTest={false} transparent />
+          </sprite>
+        )
+      })}
+    </>
+  )
+}
+
+/** Unter- und Oberkante des Körpers über dem Boden. */
+function extent(item: RoomItem): [number, number] {
+  if (item.kind === 'floor') return [0, Math.max(item.h, item.props.headH ?? 0)]
+  if (item.type === 'rail') return [item.z, Math.max(item.z + item.h, (item.props.railH ?? 0) + 4)]
+  if (item.kind === 'ceiling') return [item.z, item.z + item.h + 14]
+  return [item.z, item.z + item.h]
+}
+
+/** Die Form eines Möbels. Lokal: x = Breite, z = Tiefe (Rückseite bei -d/2), y = Höhe. */
+function Shape({ item, color, ceiling }: { item: RoomItem; color: string; ceiling: number }) {
+  const { w, d, h, z } = item
+  const dark = shade(color, -0.25)
+  switch (item.type) {
+    case 'bed': {
+      const head = item.props.headH ?? h
+      return (
+        <>
+          <Box p={[0, (h - 12) / 2, 0]} s={[w, h - 12, d]} c={color} />
+          <Box p={[0, h - 6, 3]} s={[w - 8, 12, d - 12]} c="#ebe8e1" />
+          <Box p={[0, h + 2, -d / 2 + 38]} s={[w - 24, 7, 44]} c="#f8f6f1" />
+          <Box p={[0, head / 2, -d / 2 + 3]} s={[w, head, 6]} c={color} />
+        </>
+      )
+    }
+    case 'desk': {
+      const clear = Math.min(item.props.clear ?? 0, h - 3)
+      if (clear <= 0) return <Box p={[0, h / 2, 0]} s={[w, h, d]} c={color} />
+      const legs: V3[] = [-1, 1].flatMap((sx) => [-1, 1].map((sz): V3 => [sx * (w / 2 - 2), clear / 2, sz * (d / 2 - 2)]))
+      return (
+        <>
+          <Box p={[0, (h + clear) / 2, 0]} s={[w, h - clear, d]} c={color} />
+          {legs.map((p, i) => (
+            <Box key={i} p={p} s={[3, clear, 3]} c={dark} />
+          ))}
+        </>
+      )
+    }
+    case 'dresser':
+      return (
+        <>
+          <Box p={[0, h / 2, 0]} s={[w, h, d]} c={color} />
+          {[0.25, 0.5, 0.75].map((part) => (
+            <Box key={part} p={[0, h * part, d / 2 + 0.2]} s={[w - 4, 0.8, 0.6]} c={dark} />
+          ))}
+        </>
+      )
+    case 'chair': {
+      const seat = Math.min(46, h * 0.55)
+      const legs: V3[] = [-1, 1].flatMap((sx) => [-1, 1].map((sz): V3 => [sx * (w / 2 - 3), seat / 2, sz * (d / 2 - 3)]))
+      return (
+        <>
+          <Box p={[0, seat, 0]} s={[w, 5, d]} c={color} />
+          <Box p={[0, (seat + h) / 2, -d / 2 + 2.5]} s={[w, h - seat, 5]} c={color} />
+          {legs.map((p, i) => (
+            <Box key={i} p={p} s={[3, seat, 3]} c="#b08d5b" />
+          ))}
+        </>
+      )
+    }
+    case 'armchair':
+      return (
+        <>
+          <Box p={[0, h * 0.22, 0]} s={[w, h * 0.44, d]} c={color} />
+          <Box p={[0, h / 2, -d / 2 + d * 0.11]} s={[w, h, d * 0.22]} c={color} />
+          {[-1, 1].map((side) => (
+            <Box key={side} p={[side * (w / 2 - w * 0.08), h * 0.33, 0]} s={[w * 0.16, h * 0.66, d]} c={dark} />
+          ))}
+        </>
+      )
+    case 'plant': {
+      const pot = Math.min(w, d) * 0.2
+      return (
+        <>
+          <Round p={[0, h * 0.11, 0]} radius={pot} h={h * 0.22} c="#c8a878" geometry={TAPER} r={[Math.PI, 0, 0]} />
+          <Blob p={[0, h * 0.6, 0]} s={[w / 2, h * 0.4, d / 2]} c={color} />
+        </>
+      )
+    }
+    case 'lamp':
+      return (
+        <>
+          <Round p={[0, 1.5, 0]} radius={Math.min(w, d) * 0.4} h={3} c="#555555" />
+          <Round p={[0, h / 2, 0]} radius={1.3} h={h} c="#555555" />
+          <Round p={[0, h - 14, 0]} radius={Math.min(w, d) / 2} h={28} c={color} geometry={TAPER} />
+        </>
+      )
+    case 'fan': {
+      const radius = Math.min(w, d) / 2
+      return (
+        <>
+          <Round p={[0, 2, 0]} radius={radius * 0.8} h={4} c={dark} />
+          <Round p={[0, (h - radius) / 2, 0]} radius={2} h={h - radius} c={dark} />
+          <Round p={[0, h - radius, 0]} radius={radius} h={10} c={color} r={[Math.PI / 2, 0, 0]} />
+        </>
+      )
+    }
+    case 'rug':
+      return <Box p={[0, h / 2, 0]} s={[w, h, d]} c={color} />
+    case 'wall_mirror':
+      return (
+        <>
+          <Box p={[0, z + h / 2, 0]} s={[w, h, d]} c="#f4f2ec" />
+          <Box p={[0, z + h / 2, d / 2 + 0.2]} s={[w - 6, h - 6, 0.4]} c={color} />
+        </>
+      )
+    case 'rail': {
+      const railH = item.props.railH ?? z + h
+      const off = Math.min(item.props.railOff ?? 30, d)
+      const top = Math.min(z + h, railH - 2)
+      return (
+        <>
+          <Round p={[0, railH, -d / 2 + off]} radius={1.4} h={w} c="#f4f4f4" r={[0, 0, Math.PI / 2]} />
+          {[-1, 1].map((side) => (
+            <group key={side} position={[side * (w / 2 - 1.5), railH, -d / 2]}>
+              <Box p={[0, 0, (off + 2) / 2]} s={[2.5, 3, off + 2]} c="#f4f4f4" />
+              <Box p={[0, 0, 0.8]} s={[2.5, 14, 1.6]} c="#f4f4f4" />
+            </group>
+          ))}
+          <Box p={[0, (z + top) / 2, 0]} s={[w - 6, top - z, d - 4]} c={color} o={0.5} />
+        </>
+      )
+    }
+    case 'hanging_plant': {
+      const pot = z + h
+      return (
+        <>
+          <Round p={[0, (ceiling + pot) / 2, 0]} radius={0.5} h={Math.max(1, ceiling - pot)} c="#efe9dd" />
+          <Round p={[0, ceiling - 1, 0]} radius={4} h={2} c="#efe9dd" />
+          <Round p={[0, pot, 0]} radius={Math.min(w, d) * 0.2} h={13} c="#f2ede2" geometry={TAPER} r={[Math.PI, 0, 0]} />
+          <Blob p={[0, pot + 5, 0]} s={[w / 2, 11, d / 2]} c={color} />
+          <Round p={[0, z + h / 2, 0]} radius={Math.min(w, d) * 0.42} h={h} c={shade(color, -0.12)} geometry={CONE} r={[Math.PI, 0, 0]} />
+        </>
+      )
+    }
+    default:
+      return item.kind === 'floor' ? <Box p={[0, h / 2, 0]} s={[w, h, d]} c={color} /> : <Box p={[0, z + h / 2, 0]} s={[w, h, d]} c={color} />
+  }
+}
+
+interface ItemProps extends Pick<ViewProps, 'canEdit' | 'onSelect' | 'onDragStart' | 'onDrag' | 'onDragEnd'> {
+  item: RoomItem
+  ceiling: number
+  selected: boolean
+  status: ItemStatus | undefined
+  label: boolean
+  controls: Controls
+}
+
+function Item3D({ item, ceiling, selected, status, label, canEdit, controls, onSelect, onDragStart, onDrag, onDragEnd }: ItemProps) {
+  const { camera, gl } = useThree()
+  const down = useRef<{ x: number; y: number } | null>(null)
+  const stopDrag = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopDrag.current?.(), [])
+
+  const [bottom, top] = extent(item)
+  const height = Math.max(top - bottom, 4)
+  const plate = status === 'collision' ? STATUS_COLOR.collision : selected ? STATUS_COLOR.selected : status === 'warn' ? STATUS_COLOR.warn : null
+
+  const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
+    const native = event.nativeEvent
+    down.current = { x: native.clientX, y: native.clientY }
+    if (!selected || !canEdit || stopDrag.current) return
+    event.stopPropagation()
+    // Solange ein Möbel gezogen wird, darf sich die Kamera nicht mitdrehen.
+    if (controls.current) controls.current.enabled = false
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -event.point.y)
+    const offset = { x: item.x - event.point.x, y: item.y - event.point.z }
+    const raycaster = new THREE.Raycaster()
+    const hit = new THREE.Vector3()
+    const pointerId = native.pointerId
+    onDragStart(item.id)
+
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return
+      const rect = gl.domElement.getBoundingClientRect()
+      const ndc = new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1)
+      raycaster.setFromCamera(ndc, camera)
+      if (raycaster.ray.intersectPlane(plane, hit)) onDrag(item.id, hit.x + offset.x, hit.z + offset.y)
+    }
+    const stop = (ev?: PointerEvent) => {
+      if (ev && ev.pointerId !== pointerId) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      stopDrag.current = null
+      if (controls.current) controls.current.enabled = true
+      onDragEnd()
+    }
+    stopDrag.current = () => stop()
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+  }
+
+  const onClick = (event: ThreeEvent<MouseEvent>) => {
+    event.stopPropagation()
+    const start = down.current
+    // Nur ein echtes Antippen wählt aus, nicht das Ende einer Kamerabewegung.
+    if (start && Math.hypot(event.nativeEvent.clientX - start.x, event.nativeEvent.clientY - start.y) > 8) return
+    onSelect(item.id)
+  }
+
+  return (
+    <group position={[item.x, 0, item.y]} rotation={[0, (-item.rot * Math.PI) / 180, 0]}>
+      <Shape item={item} color={tint(item.color, status)} ceiling={ceiling} />
+      {plate && (
+        <mesh geometry={BOX} position={[0, 0.5, 0]} scale={[item.w + 10, 0.6, item.d + 10]}>
+          <meshBasicMaterial color={plate} transparent opacity={0.5} depthWrite={false} />
+        </mesh>
+      )}
+      {/* Unsichtbare Griff-Fläche: fängt Antippen und Ziehen für die ganze Form ab. */}
+      <mesh
+        geometry={BOX}
+        position={[0, bottom + height / 2, 0]}
+        scale={[Math.max(item.w, 16), height, Math.max(item.d, 16)]}
+        onPointerDown={onPointerDown}
+        onClick={onClick}
+      >
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      {/* Die drei Stangen-Elemente tragen denselben Namen: nur das ausgewaehlte beschriften. */}
+      {label && (item.type !== 'rail' || selected) && <Label text={item.name} position={[0, top + 11, 0]} background={selected ? STATUS_COLOR.selected : undefined} />}
+    </group>
+  )
+}
+
+function Distances({ distances }: Pick<ViewProps, 'distances'>) {
+  return (
+    <>
+      {distances
+        .filter((entry) => entry.dist >= 1)
+        .map((entry) => {
+          const mid: V3 = [(entry.from.x + entry.to.x) / 2, 1.2, (entry.from.y + entry.to.y) / 2]
+          return (
+            <group key={entry.label}>
+              <mesh geometry={BOX} position={mid} scale={[entry.dist, 0.6, 1.4]} rotation={[0, -Math.atan2(entry.to.y - entry.from.y, entry.to.x - entry.from.x), 0]}>
+                <meshBasicMaterial color="#1f2a22" />
+              </mesh>
+              <Label text={String(entry.dist)} position={[mid[0], 9, mid[2]]} height={0.023} background="rgba(31,42,34,0.92)" />
+            </group>
+          )
+        })}
+    </>
+  )
+}
+
+export function Scene3D(props: ViewProps) {
+  const controls = useRef<OrbitControls | null>(null)
+  const { room, items, selectedId } = props
+  return (
+    <Canvas
+      flat
+      frameloop="demand"
+      dpr={[1, 2]}
+      camera={{ fov: 45, near: 10, far: 20000, position: [900, 900, 1100] }}
+      onPointerMissed={() => props.onSelect(null)}
+      onCreated={(state) => state.invalidate()}
+      style={{ touchAction: 'none' }}
+    >
+      <Rig room={room} controls={controls} />
+      <ambientLight intensity={0.75} />
+      <directionalLight position={[300, 800, 350]} intensity={0.85} />
+      <directionalLight position={[-400, 500, -300]} intensity={0.3} />
+      <Floor room={room} />
+      <Zones room={room} />
+      <Walls room={room} controls={controls} />
+      <Outlets room={room} covered={props.coveredOutlets} />
+      {items.map((item) => (
+        <Item3D
+          key={item.id}
+          item={item}
+          ceiling={room.layout.ceiling}
+          selected={item.id === selectedId}
+          status={props.status[item.id]}
+          label={props.labels}
+          canEdit={props.canEdit}
+          controls={controls}
+          onSelect={props.onSelect}
+          onDragStart={props.onDragStart}
+          onDrag={props.onDrag}
+          onDragEnd={props.onDragEnd}
+        />
+      ))}
+      <Distances distances={props.distances} />
+    </Canvas>
+  )
+}

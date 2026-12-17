@@ -5,7 +5,7 @@ import { randomUUID as uuid } from 'node:crypto'
 const USER = { id: '00000000-0000-0000-0000-00000000000a', email: 'test@example.test', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }
 const OTHER = '00000000-0000-0000-0000-00000000000b'
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
-const db = { taste_profile: [], suggestion_cache: [], suggestion_feedback: [], households: [], household_members: [], shopping_items: [], categories: [], tags: [], recipes: [], recipe_ingredients: [], recipe_tags: [], recipe_ratings: [], cook_history: [], notes: [], prospects: [], offers: [] }
+const db = { taste_profile: [], suggestion_cache: [], suggestion_feedback: [], households: [], household_members: [], shopping_items: [], categories: [], tags: [], recipes: [], recipe_ingredients: [], recipe_tags: [], recipe_ratings: [], cook_history: [], notes: [], prospects: [], offers: [], rooms: [], room_versions: [], room_items: [] }
 const now = () => new Date().toISOString()
 const defaults = {
   shopping_items: () => ({ id: uuid(), checked: false, checked_at: null, created_by: USER.id, created_at: now(), category: 'Sonstiges' }),
@@ -19,7 +19,7 @@ const defaults = {
   offers: () => ({ id: uuid(), brand: null, quantity: null, original_price: null, base_price: null, condition: null, valid_from: null, valid_to: null, page: 1 }),
   notes: () => ({ id: uuid(), title: '', preview: '', pinned: false, content: { type: 'doc', content: [{ type: 'paragraph' }] }, updated_by: USER.id, updated_at: now(), created_at: now() }),
 }
-const pk = { taste_profile: ['household_id'], suggestion_cache: ['household_id'], suggestion_feedback: ['household_id', 'name'], recipe_tags: ['recipe_id', 'tag_id'], recipe_ratings: ['recipe_id', 'user_id'], tags: ['household_id', 'name'] }
+const pk = { rooms: ['household_id'], taste_profile: ['household_id'], suggestion_cache: ['household_id'], suggestion_feedback: ['household_id', 'name'], recipe_tags: ['recipe_id', 'tag_id'], recipe_ratings: ['recipe_id', 'user_id'], tags: ['household_id', 'name'] }
 
 function matches(row, params) {
   for (const [k, v] of params) {
@@ -228,6 +228,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'DELETE') {
     db[table] = rows.filter((r) => !matches(r, params))
+    if (table === 'room_versions') db.room_items = db.room_items.filter((r) => db.room_versions.some((x) => x.id === r.version_id))
     if (table === 'recipes') for (const t of ['recipe_ingredients', 'recipe_tags', 'recipe_ratings', 'cook_history']) db[t] = db[t].filter((r) => db.recipes.some((x) => x.id === r.recipe_id))
     return send(204)
   }

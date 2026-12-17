@@ -88,6 +88,27 @@ ok('C sieht fremde Notizbilder nicht',(await as(C,()=>q(`select name from storag
 await rej('C laedt nicht in fremde Notizen',()=>as(C,()=>q(`insert into storage.objects (bucket_id,name) values ('note-images',$1)`,[`${hid}/n1/b.jpg`])))
 ok('C loescht keine fremden Notizbilder',(await as(C,()=>q(`delete from storage.objects where bucket_id='note-images' returning name`))).rows.length===0)
 ok('B loescht Notizbilder',(await as(B,()=>q(`delete from storage.objects where bucket_id='note-images' returning name`))).rows.length===1)
+// Raumplaner
+const vid='40000000-0000-0000-0000-000000000001', vid2='40000000-0000-0000-0000-000000000002'
+await as(A,()=>q(`insert into rooms (household_id,layout) values ($1,'{"ceiling":250}')`,[hid]))
+await rej('Nur ein Raum je Haushalt',()=>as(B,()=>q(`insert into rooms (household_id,layout) values ($1,'{}')`,[hid])))
+await rej('Raumdaten muessen ein Objekt sein',()=>as(A,()=>q(`update rooms set layout='[]'`)))
+await as(A,()=>q(`insert into room_versions (id,household_id,name,is_base) values ($1,$2,'Aktuell',true)`,[vid,hid]))
+await rej('Nur eine Basisversion',()=>as(B,()=>q(`insert into room_versions (household_id,name,is_base) values ($1,'Aktuell',true)`,[hid])))
+await as(B,()=>q(`insert into room_versions (id,household_id,name) values ($1,$2,'Version 1')`,[vid2,hid]))
+const ins=`insert into room_items (household_id,version_id,kind,type,name,x,y,w,d,h) values ($1,$2,'floor','bed','Bett',80,106.5,156,209,38)`
+await as(A,()=>q(ins,[hid,vid])); await as(A,()=>q(ins,[hid,vid2]))
+await as(B,()=>q(`update room_items set x=100 where version_id=$1`,[vid]))
+ok('Zweiter verschiebt Moebel',(await as(A,()=>q('select x from room_items where version_id=$1',[vid]))).rows[0].x===100)
+ok('C sieht fremden Raum nicht',(await as(C,()=>q('select * from rooms'))).rows.length===0)
+ok('C sieht fremde Moebel nicht',(await as(C,()=>q('select * from room_items'))).rows.length===0)
+await rej('C stellt nichts in fremde Version',()=>as(C,()=>q(ins,[hC,vid])))
+await rej('C schreibt nicht in fremden Haushalt',()=>as(C,()=>q(ins,[hid,vid])))
+await rej('anon liest keine Moebel',()=>as(null,()=>q('select * from room_items')))
+await rej('Unbekannte Art',()=>as(A,()=>q(`update room_items set kind='luft'`)))
+await rej('Keine Breite 0',()=>as(A,()=>q(`update room_items set w=0`)))
+await as(A,()=>q('delete from room_versions where id=$1',[vid2]))
+ok('Version loeschen nimmt ihre Moebel mit',(await q('select count(*)::int n from room_items')).rows[0].n===1)
 const no=(await q(`select relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and not c.relrowsecurity`)).rows
 ok('RLS auf allen Tabellen',no.length===0)
 console.log(failed?`\n${failed} FEHLGESCHLAGEN`:'\nAlle Pruefungen bestanden'); process.exit(failed?1:0)

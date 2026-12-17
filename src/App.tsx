@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { CenteredMessage, ErrorBox, Spinner } from './components/ui'
@@ -22,6 +22,9 @@ import { WheelPage } from './features/recipes/WheelPage'
 import { OverviewPage } from './features/recipes/OverviewPage'
 import { OffersPage } from './features/offers/OffersPage'
 import { extractFirstUrl } from './features/recipes/importLink'
+
+// Der Raumplaner bringt die 3D-Bibliothek mit: erst laden, wenn er geoeffnet wird.
+const RoomPlannerPage = lazy(() => import('./features/room/RoomPlannerPage'))
 
 /** Android "Teilen" oeffnet die App mit ?url=... oder ?text=... (Web Share Target im Manifest). */
 function readSharedLink(): string | null {
@@ -74,6 +77,14 @@ function Protected() {
       <Route path="/rezepte/:id/bearbeiten" element={<RecipeFormPage />} />
       <Route path="/notizen/:id" element={<NoteEditorPage />} />
       <Route path="/einstellungen" element={<SettingsPage />} />
+      <Route
+        path="/raumplaner"
+        element={
+          <Suspense fallback={<Spinner fullscreen />}>
+            <RoomPlannerPage />
+          </Suspense>
+        }
+      />
       <Route path="*" element={<StartRedirect />} />
     </Routes>
     </ErrorBoundary>

@@ -112,7 +112,21 @@ Bilder in Notizen: TipTap-Knoten `noteImage` speichert nur den Pfad im privaten 
 werden beim Verlassen nach 1 Stunde Karenz gelöscht, beim Löschen der Notiz sofort. Abgleich mit gekochten Rezepten und Einkaufsliste in `src/features/offers/match.ts`, Wochenplan
 als Test-Knopf ohne KI (`weekPlan.ts`, Kochtage je Handy gemerkt).
 
+Raumplaner (`/raumplaner`, Einstieg über das Mehr-Menü oben rechts auf allen Tabs, `PageHeader` mit `settings`):
+3D-Ansicht mit three.js über react-three-fiber (`Scene3D.tsx`) und 2D-Draufsicht als SVG (`Plan2D.tsx`), beide über
+dieselbe Schnittstelle (`view.ts`). Die Seite wird erst beim Öffnen nachgeladen. Alle Regeln (Wände, 2 cm Fußleiste,
+Raster, Einrasten, Kollisionen, Türschwenk, Steckdosen) stehen als reine Logik in `geometry.ts` mit Tests.
+Startwerte für Raumform und Ist-Zustand liegen in `src/features/room/roomData.ts` (der Besitzer hat entschieden, dass
+sie im öffentlichen Repository stehen dürfen). Die App kopiert sie beim ersten Öffnen in die Tabellen `rooms`,
+`room_versions`, `room_items`; spätere Änderungen an der Datei greifen erst über „Auf Werte aus der Datei zurücksetzen“
+(Raum) bzw. „Ist-Zustand aus Datei laden“ (Version „Aktuell“, nach dem Entsperren). Die Trennwand ist als Einschnitt in
+der Raumform enthalten, nicht als eigenes Objekt. Sync in `usePlanner.ts`: Möbel kommen direkt aus dem Realtime-Ereignis,
+eigene Änderungen werden über `client_id` übersprungen, beim Ziehen wird höchstens alle 250 ms geschrieben.
+Rückgängig/Wiederholen gilt je Gerät und Version und wird beim Versionswechsel geleert.
+
 Offen, jeweils noch zu beobachten:
+- Raumplaner: Echtzeit zwischen zwei Geräten und die Geschwindigkeit auf iPhone und Android sind nur lokal mit der
+  Attrappe geprüft (die kann kein Realtime). Mit beiden Handys ausprobieren.
 - Am iPhone kam bei einem TikTok-Link einmal „0“ heraus. Vermutete Ursache behoben (leere Seite ging an die KI, keine
   Wiederholungen), aber nicht am iPhone bestätigt. Die Funktion protokolliert seitdem Zahlen je Import.
 - Wie gut die KI Cups schätzt, ist mit echten Rezepten noch nicht geprüft.

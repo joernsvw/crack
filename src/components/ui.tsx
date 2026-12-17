@@ -1,5 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
-import { ArrowLeft, Loader2, Settings, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ArrowLeft, Box, ChevronRight, Loader2, MoreVertical, Settings, X, type LucideIcon } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 
 export function Spinner({ fullscreen = false }: { fullscreen?: boolean }) {
@@ -58,6 +58,12 @@ export function EmptyState({
   )
 }
 
+/** Eintraege des Mehr-Menues oben rechts auf allen Tabs. */
+const MORE_LINKS = [
+  { to: '/raumplaner', label: 'Raumplaner', icon: Box },
+  { to: '/einstellungen', label: 'Einstellungen', icon: Settings },
+]
+
 export function PageHeader({
   title,
   back,
@@ -68,10 +74,13 @@ export function PageHeader({
   /** Ziel des Zurueck-Pfeils; true geht einen Schritt in der Historie zurueck. */
   back?: string | true
   actions?: ReactNode
+  /** Zeigt oben rechts das Mehr-Menue (Raumplaner, Einstellungen). */
   settings?: boolean
 }) {
   const navigate = useNavigate()
+  const [menuOpen, setMenuOpen] = useState(false)
   return (
+    <>
     <header className="safe-top sticky top-0 z-20 bg-bg/95 backdrop-blur">
       <div className="mx-auto flex min-h-14 max-w-2xl items-center gap-1 px-2">
         {back && (
@@ -86,12 +95,27 @@ export function PageHeader({
         <h1 className={`min-w-0 flex-1 truncate font-bold ${back ? 'text-lg' : 'pl-2 text-2xl'}`}>{title}</h1>
         {actions}
         {settings && (
-          <Link to="/einstellungen" className="icon-btn" aria-label="Einstellungen">
-            <Settings size={22} />
-          </Link>
+          <button className="icon-btn" aria-label="Mehr" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}>
+            <MoreVertical size={22} />
+          </button>
         )}
       </div>
     </header>
+      {/* Ausserhalb der Kopfzeile: Deren Weichzeichner wuerde das Blatt sonst in die Kopfzeile sperren. */}
+      {menuOpen && (
+        <Sheet title="Mehr" onClose={() => setMenuOpen(false)}>
+          <nav className="card mt-2 divide-y divide-line">
+            {MORE_LINKS.map(({ to, label, icon: Icon }) => (
+              <Link key={to} to={to} className="flex min-h-14 items-center gap-3 px-4 active:bg-surface-2">
+                <Icon size={22} className="text-primary" aria-hidden />
+                <span className="flex-1 font-semibold">{label}</span>
+                <ChevronRight size={18} className="text-muted" aria-hidden />
+              </Link>
+            ))}
+          </nav>
+        </Sheet>
+      )}
+    </>
   )
 }
 
