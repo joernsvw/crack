@@ -33,10 +33,11 @@ interface Prefs {
   grid: boolean
   snapWalls: boolean
   labels: boolean
+  wide: boolean
 }
 
 const PREFS_KEY = 'room-prefs'
-const DEFAULT_PREFS: Prefs = { view: '3d', grid: true, snapWalls: true, labels: true }
+const DEFAULT_PREFS: Prefs = { view: '3d', grid: true, snapWalls: true, labels: true, wide: false }
 
 function describe(item: RoomItem): string {
   const size = `${Math.round(item.w)} × ${Math.round(item.d)} × ${Math.round(item.h)} cm`
@@ -117,6 +118,7 @@ export default function RoomPlannerPage() {
     distances,
     canEdit,
     labels: prefs.labels,
+    wide: prefs.wide,
     onSelect: select,
     onDragStart: (id) => planner.beginLive(id, wholeGroup),
     onDrag: planner.dragTo,
@@ -161,6 +163,16 @@ export default function RoomPlannerPage() {
             <button className="icon-btn disabled:opacity-35" aria-label="Wiederholen" disabled={!planner.canRedo} onClick={planner.redo}>
               <Redo2 size={21} />
             </button>
+            {prefs.view === '3d' && (
+              <button
+                className={`btn h-10 !min-h-0 !px-2.5 text-sm ${prefs.wide ? 'btn-primary' : 'btn-soft'}`}
+                aria-label="Weitwinkel wie die 0,5-fach-Linse"
+                aria-pressed={prefs.wide}
+                onClick={() => updatePrefs({ wide: !prefs.wide })}
+              >
+                0,5×
+              </button>
+            )}
             <button
               className="btn btn-soft h-10 !min-h-0 !px-3 text-sm"
               aria-label={prefs.view === '3d' ? 'Zur 2D-Draufsicht wechseln' : 'Zur 3D-Ansicht wechseln'}

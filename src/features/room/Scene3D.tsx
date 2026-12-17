@@ -142,10 +142,36 @@ function flatShape(points: { x: number; y: number }[]) {
   return new THREE.ShapeGeometry(new THREE.Shape(points.map((p) => new THREE.Vector2(p.x, p.y))))
 }
 
-function Rig({ room, controls }: { room: RoomGeo; controls: Controls }) {
+/** Blickwinkel in Grad: normal und Weitwinkel (entspricht etwa der 0,5-fach-Linse am Handy). */
+const FOV_NORMAL = 45
+const FOV_WIDE = 100
+/** So viel naeher rueckt die Kamera im Weitwinkel: Der Raum bleibt etwa gleich gross im Bild. */
+const WIDE_CLOSER = 0.4
+
+function Rig({ room, controls, wide }: { room: RoomGeo; controls: Controls; wide: boolean }) {
   const { camera, gl, size, invalidate } = useThree()
   const bounds = useRef(room.bounds)
   const fitted = useRef(false)
+  const appliedWide = useRef(false)
+
+  // Weitwinkel: groesserer Blickwinkel, und die Kamera darf viel naeher heran. Beim Umschalten rueckt sie auf den
+  // 0,4-fachen Abstand (bzw. wieder zurueck), damit man gleich "im Raum steht" statt nur alles kleiner zu sehen.
+  useEffect(() => {
+    const orbit = controls.current
+    const cam = camera as THREE.PerspectiveCamera
+    cam.fov = wide ? FOV_WIDE : FOV_NORMAL
+    cam.updateProjectionMatrix()
+    if (orbit) {
+      orbit.minDistance = wide ? 25 : 120
+      if (fitted.current && appliedWide.current !== wide) {
+        const offset = cam.position.clone().sub(orbit.target)
+        cam.position.copy(orbit.target).add(offset.multiplyScalar(wide ? WIDE_CLOSER : 1 / WIDE_CLOSER))
+      }
+      orbit.update()
+    }
+    appliedWide.current = wide
+    invalidate()
+  }, [wide, camera, controls, invalidate])
 
   useEffect(() => {
     const orbit = new OrbitControls(camera, gl.domElement)
@@ -169,12 +195,14 @@ function Rig({ room, controls }: { room: RoomGeo; controls: Controls }) {
     fitted.current = true
     const { minX, minY, maxX, maxY } = bounds.current
     orbit.target.set((minX + maxX) / 2, 40, (minY + maxY) / 2)
-    const vertical = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov)
+    // Der Startabstand richtet sich immer nach dem normalen Blickwinkel, im Weitwinkel steht man entsprechend naeher.
+    const vertical = THREE.MathUtils.degToRad(FOV_NORMAL)
     const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * (size.width / size.height))
     const span = Math.max(maxX - minX, maxY - minY)
     const distance = (span * 0.78) / Math.tan(Math.min(vertical, horizontal) / 2)
-    camera.position.copy(orbit.target).add(new THREE.Vector3(0.5, 0.8, 0.75).normalize().multiplyScalar(distance))
+    camera.position.copy(orbit.target).add(new THREE.Vector3(0.5, 0.8, 0.75).normalize().multiplyScalar(appliedWide.current ? distance * WIDE_CLOSER : distance))
     orbit.maxDistance = distance * 2
+    orbit.minDistance = appliedWide.current ? 25 : 120
     orbit.update()
     // Beim ersten Aufbau nimmt die Szene noch keine Zeichenauftraege an: im naechsten Bild erneut anstossen.
     const frame = requestAnimationFrame(() => invalidate())
@@ -602,12 +630,12 @@ export function Scene3D(props: ViewProps) {
       flat
       frameloop="demand"
       dpr={[1, 2]}
-      camera={{ fov: 45, near: 10, far: 20000, position: [900, 900, 1100] }}
+      camera={{ fov: FOV_NORMAL, near: 10, far: 20000, position: [900, 900, 1100] }}
       onPointerMissed={() => props.onSelect(null)}
       onCreated={(state) => state.invalidate()}
       style={{ touchAction: 'none' }}
     >
-      <Rig room={room} controls={controls} />
+      <Rig room={room} controls={controls} wide={props.wide} />
       <ambientLight intensity={0.75} />
       <directionalLight position={[300, 800, 350]} intensity={0.85} />
       <directionalLight position={[-400, 500, -300]} intensity={0.3} />

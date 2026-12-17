@@ -123,6 +123,9 @@ sie im öffentlichen Repository stehen dürfen). Die App kopiert sie beim ersten
 der Raumform enthalten, nicht als eigenes Objekt. Sync in `usePlanner.ts`: Möbel kommen direkt aus dem Realtime-Ereignis,
 eigene Änderungen werden über `client_id` übersprungen, beim Ziehen wird höchstens alle 250 ms geschrieben.
 Rückgängig/Wiederholen gilt je Gerät und Version und wird beim Versionswechsel geleert.
+Weitwinkel in 3D (Knopf „0,5×“, `wide` in den Einstellungen je Handy): Blickwinkel 100 statt 45 Grad, Kamera rückt auf
+den 0,4-fachen Abstand und darf bis 25 cm heran (`Rig` in `Scene3D.tsx`). Die geschätzte Steckdose „Südwand oben“
+wurde aus `roomData.ts` entfernt; im gespeicherten Raum verschwindet sie erst über „Auf Werte aus der Datei zurücksetzen“.
 
 Kalender (`/kalender`, fünfter Tab): Monatsansicht mit Markern und Tagesliste, Agenda, Termine mit Wiederholung
 (`rrule` als iCalendar-Regel) und Zuordnung über zwei Häkchen (`owner_id` leer = gemeinsam). Logik ohne React in

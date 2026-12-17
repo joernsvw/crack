@@ -64,8 +64,7 @@ describe('Ist-Zustand', () => {
   it('hat keine Kollisionen, nur die verdeckte Steckdose hinter der Kommode', () => {
     const result = analyze(room, items)
     expect(Object.values(result.status).filter((status) => status === 'collision')).toEqual([])
-    // Die obere Dose an der Südwand liegt hinter der hängenden Kleidung.
-    expect(result.coveredOutlets).toEqual(['outlet-sw', 'outlet-south-high'])
+    expect(result.coveredOutlets).toEqual(['outlet-sw'])
     expect(result.status[byName('Kommode links').id]).toBe('warn')
   })
 

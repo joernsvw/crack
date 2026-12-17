@@ -51,8 +51,6 @@ export const DEFAULT_LAYOUT: RoomLayout = {
     { id: 'outlet-sw', name: 'Südwand links', x: 45, y: 415, height: 30 }, // ca.
     { id: 'outlet-desk', name: 'Südwand beim Schreibtisch', x: 262, y: 415, height: 30 }, // ca.
     { id: 'outlet-partition', name: 'Trennwand', x: 238, y: 70, height: 30 }, // ca.
-    // Auf dem Foto hinter der Kleidung zu sehen, Lage und Höhe nur geschätzt.
-    { id: 'outlet-south-high', name: 'Südwand oben', x: 205, y: 415, height: 150 }, // ca.
   ],
   switches: [
     { id: 'switch-entry-1', name: 'Lichtschalter Eingang', x: 255, y: -17, height: 105 }, // ca.

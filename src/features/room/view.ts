@@ -12,6 +12,8 @@ export interface ViewProps {
   distances: WallDistance[]
   canEdit: boolean
   labels: boolean
+  /** Weitwinkel wie die 0,5x-Linse am Handy: Man steht nah dran und sieht trotzdem die ganze Wand. Nur in 3D. */
+  wide: boolean
   onSelect: (id: string | null) => void
   onDragStart: (id: string) => void
   /** Gewünschte neue Mitte des Möbels in cm. Die Regeln (Wände, Raster) wendet der Planer an. */
