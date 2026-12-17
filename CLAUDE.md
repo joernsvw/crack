@@ -126,6 +126,7 @@ Rückgängig/Wiederholen gilt je Gerät und Version und wird beim Versionswechse
 Weitwinkel in 3D (Knopf „0,5×“, `wide` in den Einstellungen je Handy): Blickwinkel 100 statt 45 Grad, Kamera rückt auf
 den 0,4-fachen Abstand und darf bis 25 cm heran (`Rig` in `Scene3D.tsx`). Die geschätzte Steckdose „Südwand oben“
 wurde aus `roomData.ts` entfernt; im gespeicherten Raum verschwindet sie erst über „Auf Werte aus der Datei zurücksetzen“.
+Die Kleiderstangen stehen bündig an der grünen Westwand (x 0 bis 255), zur Ostseite sind ca. 31 frei.
 
 Kalender (`/kalender`, fünfter Tab): Monatsansicht mit Markern und Tagesliste, Agenda, Termine mit Wiederholung
 (`rrule` als iCalendar-Regel) und Zuordnung über zwei Häkchen (`owner_id` leer = gemeinsam). Logik ohne React in

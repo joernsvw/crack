@@ -136,10 +136,11 @@ export function baseItems(): NewItem[] {
       color: '#bcd3dc',
       props: {},
     },
-    // Garderobe: drei Elemente je 85, zusammen x 29 bis 284.
-    rail(29),
-    rail(114),
-    rail(199),
+    // Garderobe: drei Elemente je 85, zusammen x 0 bis 255. Bündig an der grünen Westwand, zur Wand mit der
+    // Nebenraum-Tür bleiben ca. 31 frei (laut Foto aus der Eingangstür).
+    rail(0),
+    rail(85),
+    rail(170),
     {
       kind: 'ceiling',
       type: 'hanging_plant',

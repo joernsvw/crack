@@ -73,9 +73,9 @@ describe('Ist-Zustand', () => {
     expect(byName('Schreibtisch')).toMatchObject({ x: 260, y: 325, w: 100, d: 48, rot: 90 })
     const rails = items.filter((item) => item.type === 'rail')
     expect(rails.map((item) => wallPos(room, item))).toEqual([
-      { edge: 8, t: expect.closeTo(214.5) },
-      { edge: 8, t: expect.closeTo(129.5) },
-      { edge: 8, t: expect.closeTo(44.5) },
+      { edge: 8, t: expect.closeTo(243.5) },
+      { edge: 8, t: expect.closeTo(158.5) },
+      { edge: 8, t: expect.closeTo(73.5) },
     ])
   })
 })
@@ -145,17 +145,17 @@ describe('Wandobjekte', () => {
     const lead = rails[1]
     const t0 = wallPos(room, lead).t
     const members = rails.map((item) => ({ item, offset: wallPos(room, item).t - t0 }))
-    // Südwand: links sind 29 cm frei, rechts 2.
-    const moved = moveWall(room, members, { x: lead.x - 100, y: lead.y })
-    expect(moved.map((item) => item.x)).toEqual([42.5, 127.5, 212.5].map((x) => expect.closeTo(x)))
+    // Südwand: Die Garderobe steht bündig an der Westwand, zur Ostseite sind 31 cm frei.
+    const moved = moveWall(room, members, { x: lead.x + 100, y: lead.y })
+    expect(moved.map((item) => item.x)).toEqual([73.5, 158.5, 243.5].map((x) => expect.closeTo(x)))
     const other = moveWall(room, members, { x: 2, y: 150 })
     expect(other.every((item) => item.rot === 270 && Math.abs(item.x - 25) < 1e-6)).toBe(true)
   })
 
   it('dockt ein einzelnes Element an das Nachbarelement an', () => {
     const single = { ...rails[0], x: 400, y: 100, rot: 90 }
-    const [moved] = moveWall(room, [{ item: rails[0], offset: 0 }], { x: 75, y: 390 }, [rails[1], rails[2]])
-    expect(moved.x).toBeCloseTo(71.5)
+    const [moved] = moveWall(room, [{ item: rails[0], offset: 0 }], { x: 46, y: 390 }, [rails[1], rails[2]])
+    expect(moved.x).toBeCloseTo(42.5)
     expect(attachToWall(room, single).rot).toBe(90)
   })
 })
