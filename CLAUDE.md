@@ -47,6 +47,20 @@ git config core.autocrlf false
 Unter Windows-PowerShell `npx.cmd` und `npm.cmd` statt `npx` und `npm` nutzen, Skripte sind dort gesperrt. Das Projekt
 nicht in einem Google-Drive-Ordner bearbeiten.
 
+## Arbeiten auf zwei Rechnern
+
+Der Besitzer arbeitet abwechselnd an zwei PCs. Der Abgleich läuft nur über GitHub, nie über Google Drive. Chat-Verläufe
+wandern nicht mit, deshalb ist diese Datei die Übergabe.
+
+- **Zu Beginn jeder Sitzung** `git status` prüfen und mit `git pull` den neuesten Stand holen, bevor etwas geändert wird.
+  Liegen lokal ungepushte Änderungen, erst nachfragen.
+- **Am Ende** alles committen und pushen (nach dem OK zum Veröffentlichen), damit der andere PC weitermachen kann.
+  Nichts Ungepushtes liegen lassen, ohne den Besitzer darauf hinzuweisen.
+- **Neuen Stand hier festhalten:** Was fertig ist, was offen ist und was entschieden wurde, gehört in „Stand“ weiter
+  unten, nicht nur in den Chat.
+- **Neuer Rechner:** Projekt nach `C:\App\` klonen und die Einrichtung oben durchgehen. Supabase-Login und
+  `supabase link` braucht jeder Rechner einmal, die Secrets liegen bei Supabase und GitHub und müssen nicht kopiert werden.
+
 ## Arbeitsweise, die sich bewährt hat
 
 - **Veröffentlichen nur nach ausdrücklichem OK.** Die Supabase-CLI und die Sicherheitsprüfung verlangen das für jede
