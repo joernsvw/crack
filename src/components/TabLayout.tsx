@@ -22,7 +22,7 @@ export function TabLayout() {
               key={to}
               to={to}
               className={({ isActive }) =>
-                `flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium ${
+                `press flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium ${
                   isActive ? 'text-primary' : 'text-muted'
                 }`
               }

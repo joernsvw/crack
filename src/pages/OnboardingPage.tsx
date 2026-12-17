@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useHouseholdContext } from '../context/HouseholdContext'
-import { CenteredMessage, ErrorBox } from '../components/ui'
+import { ActionButton, CenteredMessage, ErrorBox } from '../components/ui'
 import { supabase } from '../lib/supabase'
 
 export function OnboardingPage() {
@@ -81,9 +81,9 @@ export function OnboardingPage() {
           </div>
         )}
         {error && <ErrorBox message={error} />}
-        <button className="btn btn-primary w-full" disabled={busy}>
+        <ActionButton className="btn-primary w-full" busy={busy}>
           {mode === 'create' ? 'Haushalt anlegen' : 'Haushalt beitreten'}
-        </button>
+        </ActionButton>
       </form>
       <button className="btn mt-2 w-full text-muted" onClick={() => void signOut()}>
         Abmelden

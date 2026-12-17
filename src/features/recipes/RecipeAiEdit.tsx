@@ -49,6 +49,7 @@ export function RecipeAiEdit({ recipeId }: { recipeId: string }) {
             {busy ? 'Einen Moment …' : 'Anpassen'}
           </button>
         </div>
+        {!busy && !instruction.trim() && files.length === 0 && <p className="text-xs text-muted">Erst einen Wunsch eintippen oder Bilder wählen.</p>}
         <p className="text-xs text-muted">
           Beschreibe die Änderung oder füge Screenshots mit Zutaten oder Schritten hinzu. Du siehst den Vorschlag, bevor etwas
           gespeichert wird.

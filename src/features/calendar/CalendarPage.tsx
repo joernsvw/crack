@@ -88,6 +88,9 @@ export function CalendarPage() {
   }, [events, gridKey, weeks])
 
   const todayKey = dayKey(now)
+  const tomorrowKey = dayKey(addDays(now, 1))
+  const relative = (key: string) => (key === todayKey ? 'Heute · ' : key === tomorrowKey ? 'Morgen · ' : '')
+  const countText = (count: number) => `${count} ${count === 1 ? 'Termin' : 'Termine'}`
   const agenda = useMemo(() => {
     if (view !== 'agenda') return []
     const start = parseDayKey(todayKey)
@@ -246,7 +249,13 @@ export function CalendarPage() {
               </div>
             </div>
 
-            <h3 className="mb-1 mt-4 px-1 text-sm font-semibold text-muted">{dayTitle(selected, selected.y !== now.y)}</h3>
+            <h3 className={`mb-1 mt-4 flex justify-between px-1 text-sm font-semibold ${selectedKey === todayKey ? 'text-primary' : 'text-muted'}`}>
+              <span>
+                {relative(selectedKey)}
+                {dayTitle(selected, selected.y !== now.y)}
+              </span>
+              {dayList.length > 0 && <span className="font-normal text-muted">{countText(dayList.length)}</span>}
+            </h3>
             {dayList.length === 0 ? (
               <button className="card w-full px-4 py-4 text-left text-muted" onClick={() => setEditing({ event: null, start: null })}>
                 Keine Termine. Tippen, um einen anzulegen.
@@ -271,9 +280,12 @@ export function CalendarPage() {
               const day = parseDayKey(key)
               return (
                 <section key={key}>
-                  <h3 className={`mb-1 px-1 text-sm font-semibold ${key === todayKey ? 'text-primary' : 'text-muted'}`}>
-                    {key === todayKey ? 'Heute · ' : ''}
-                    {dayTitle(day, day.y !== now.y)}
+                  <h3 className={`mb-1 flex justify-between px-1 text-sm font-semibold ${key === todayKey ? 'text-primary' : 'text-muted'}`}>
+                    <span>
+                      {relative(key)}
+                      {dayTitle(day, day.y !== now.y)}
+                    </span>
+                    {list.length > 1 && <span className="font-normal text-muted">{countText(list.length)}</span>}
                   </h3>
                   <ul className="card divide-y divide-line overflow-hidden">
                     {list.map((occurrence) => (

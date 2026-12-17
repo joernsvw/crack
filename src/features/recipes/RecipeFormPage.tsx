@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ImagePlus, Plus, Trash2, X } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ErrorBox, PageHeader, Spinner } from '../../components/ui'
+import { ActionButton, ErrorBox, PageHeader, Spinner } from '../../components/ui'
 import { useHousehold } from '../../context/HouseholdContext'
 import { isSafeUrl } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
@@ -378,9 +378,9 @@ function RecipeForm({ existing, draft }: { existing: Recipe | null; draft: Impor
 
       <div className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto max-w-2xl p-3">
-          <button form="recipe-form" className="btn btn-primary w-full" disabled={busy}>
-            {busy ? 'Wird gespeichert …' : 'Speichern'}
-          </button>
+          <ActionButton form="recipe-form" className="btn-primary w-full" busy={busy}>
+            Speichern
+          </ActionButton>
         </div>
       </div>
     </div>

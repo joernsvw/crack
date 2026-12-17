@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ErrorBox, Sheet } from '../../components/ui'
+import { ActionButton, DisabledReason, ErrorBox, Sheet } from '../../components/ui'
 import { supabase } from '../../lib/supabase'
 import { cookedAtFromDate, todayInputValue } from './overview'
 
@@ -65,9 +65,10 @@ export function CookDateSheet({
           })}
         </div>
         {error && <ErrorBox message={error} />}
-        <button className="btn btn-primary w-full" disabled={busy || !date}>
+        <ActionButton className="btn-primary w-full" busy={busy} disabled={!date}>
           Speichern
-        </button>
+        </ActionButton>
+        <DisabledReason>{!date && 'Erst ein Datum wählen.'}</DisabledReason>
       </form>
     </Sheet>
   )

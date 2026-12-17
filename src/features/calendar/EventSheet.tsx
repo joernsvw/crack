@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Plus, Repeat, Trash2, X } from 'lucide-react'
-import { ErrorBox, Sheet } from '../../components/ui'
+import { ActionButton, ErrorBox, Sheet } from '../../components/ui'
 import type { Member } from '../../lib/types'
 import { deleteEvent, EVENT_COLORS, eventColor, saveEvent } from './data'
 import type { CalEvent } from './model'
@@ -254,7 +254,7 @@ export function EventSheet({ event, occurrenceStart = null, day, householdId, me
         </fieldset>
 
         <label className="flex min-h-11 items-center gap-2">
-          <input type="checkbox" className="h-5 w-5 accent-primary" checked={draft.allDay} onChange={(e) => set({ allDay: e.target.checked })} />
+          <input type="checkbox" role="switch" className="switch" checked={draft.allDay} onChange={(e) => set({ allDay: e.target.checked })} />
           Ganztägig
         </label>
 
@@ -373,9 +373,9 @@ export function EventSheet({ event, occurrenceStart = null, day, householdId, me
               <Trash2 size={20} />
             </button>
           )}
-          <button className="btn btn-primary flex-1" disabled={busy}>
+          <ActionButton className="btn-primary flex-1" busy={busy}>
             Speichern
-          </button>
+          </ActionButton>
         </div>
       </form>
     </Sheet>

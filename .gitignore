@@ -9,3 +9,5 @@ dev-dist
 supabase/.temp
 supabase/.branches
 .claude/
+# heruntergeladene TikTok-Videos (tt2prompt)
+tiktok/

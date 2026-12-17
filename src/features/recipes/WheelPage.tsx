@@ -181,7 +181,7 @@ export function WheelPage() {
                 </button>
               </div>
               {addedCount !== null && (
-                <p className="fade-in mt-2 rounded-xl bg-primary-soft p-3 text-sm text-primary-soft-ink">
+                <p className="confirm-in mt-2 rounded-xl bg-primary-soft p-3 text-sm text-primary-soft-ink">
                   {addedCount === 1 ? '1 Zutat' : `${addedCount} Zutaten`} auf der Liste.{' '}
                   <Link to="/einkauf" className="font-semibold underline">
                     Zur Einkaufsliste

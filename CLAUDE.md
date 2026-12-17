@@ -137,7 +137,22 @@ Ausnahmen eigener Serien stehen in `exdates`: Im Termin-Dialog als Liste von Tag
 fragt der Dialog „nur dieser Termin“ oder „alle“. Die Zeitpunkte werden bei jedem Speichern aus Tag und Uhrzeit der Serie
 neu berechnet, damit sie nach einer geänderten Uhrzeit weiter passen.
 
+Bewegung und Knöpfe (zentral in `src/index.css` und `src/components/ui.tsx`): Kurven als CSS-Variablen
+(`--ease-out`, `--ease-in`, `--ease-in-out`), Blatt (`Sheet`) schließt über X, Hintergrund und Escape mit Animation,
+Listen blenden nur kurz nach dem Öffnen versetzt ein (`useStagger`). Bausteine: `ActionButton` (Ladekreis im Knopf),
+`HoldButton` (Halten zum Bestätigen, bisher nur „Erledigte löschen“), `DisabledReason`, `shake()`, `buzz()` (Vibrieren,
+nur Android), CSS-Klasse `switch` für Ja/Nein. „Bewegung reduzieren“ schaltet alles ab. Dazu Fortschritt und Zähler
+auf der Einkaufsliste, „Heute/Morgen“ im Kalender, Notizen nach Alter gruppiert.
+
+TikTok-Werkzeug (`tools/tt2prompt.py`, Ablauf in `tools/tiktok.md`, Einrichtung per `einrichten.bat`): macht aus
+einem TikTok-Link Standbilder und Text unter `tiktok/<id>/` (nicht im Repository) und daraus einen Umsetzungs-Prompt.
+Braucht ffmpeg, yt-dlp und faster-whisper. Die Sprach-Erkennung scheitert unter Python 3.14, die Untertitel von
+TikTok reichen meist. Mobbin und Refero bieten ihre Claude-Verbindung nur im Bezahl-Tarif an (abgelehnt), die
+Mobbin-Website zeigt Screens auch kostenlos.
+
 Offen, jeweils noch zu beobachten:
+- Neue Animationen und Knöpfe: nur am PC mit der Attrappe geprüft, nicht am Handy. Nicht gesehen: Stern-Effekt,
+  Hinweise unter grauen Knöpfen, Ladekreis in Aktion, Notiz-Gruppen.
 - Kalender-Import: nur mit der Attrappe geprüft. Mit echten Links von iCloud und Google ausprobieren, ebenso das
   Wischen zwischen Monaten am Handy.
 - Raumplaner: Echtzeit zwischen zwei Geräten und die Geschwindigkeit auf iPhone und Android sind nur lokal mit der

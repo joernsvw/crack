@@ -219,7 +219,7 @@ export function RoomSheet({ layout, onSave, onClose }: { layout: RoomLayout; onS
                 <Num label="Öffnungswinkel" min={0} value={door.maxAngle} onChange={(maxAngle) => patchList('doors', i, { maxAngle })} />
               </div>
               <label className="flex items-center gap-2">
-                <input type="checkbox" className="h-5 w-5 accent-primary" checked={door.opensIn} onChange={(event) => patchList('doors', i, { opensIn: event.target.checked })} />
+                <input type="checkbox" role="switch" className="switch" checked={door.opensIn} onChange={(event) => patchList('doors', i, { opensIn: event.target.checked })} />
                 Öffnet in dieses Zimmer
               </label>
             </div>

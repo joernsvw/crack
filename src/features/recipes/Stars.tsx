@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Ban, Star } from 'lucide-react'
+import { buzz } from '../../components/ui'
 import { ratingLabel } from './rating'
 
 /** Reine Anzeige, zum Beispiel auf den Rezeptkarten. 0 Sterne heisst "nie wieder" und wird auch so angezeigt. */
@@ -38,7 +39,15 @@ export function StarsInput({
 }) {
   const [preview, setPreview] = useState<number | null>(null)
   const shown = preview ?? value
-  const choose = (rating: number) => onChange(value === rating ? null : rating)
+  // Zaehlt jede Wahl, damit der gewaehlte Stern auch beim erneuten Antippen wieder aufploppt.
+  const [pops, setPops] = useState(0)
+  const choose = (rating: number) => {
+    if (value !== rating) {
+      buzz()
+      setPops((count) => count + 1)
+    }
+    onChange(value === rating ? null : rating)
+  }
   const cell = compact ? 'h-10 w-9' : 'h-11 w-11'
 
   return (
@@ -66,7 +75,9 @@ export function StarsInput({
             onMouseEnter={() => setPreview(star)}
             onClick={() => choose(star)}
           >
-            <Star size={size} fill={shown !== null && shown >= star ? 'currentColor' : 'none'} aria-hidden />
+            <span key={value === star ? `pop-${pops}` : 'still'} className={value === star && pops > 0 ? 'pop' : ''}>
+              <Star size={size} fill={shown !== null && shown >= star ? 'currentColor' : 'none'} aria-hidden />
+            </span>
           </button>
         ))}
       </div>

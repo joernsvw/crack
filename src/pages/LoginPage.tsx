@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { CenteredMessage, ErrorBox } from '../components/ui'
+import { ActionButton, CenteredMessage, ErrorBox, shake } from '../components/ui'
 
 export function LoginPage() {
   const { signIn } = useAuth()
@@ -8,12 +8,15 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
     setError(null)
-    setError(await signIn(email, password))
+    const problem = await signIn(email, password)
+    setError(problem)
+    if (problem) shake(formRef.current)
     setBusy(false)
   }
 
@@ -22,7 +25,7 @@ export function LoginPage() {
       <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" className="mx-auto h-20 w-20 rounded-2xl" />
       <h1 className="mt-4 text-center text-3xl font-bold">Crack</h1>
       <p className="mt-1 text-center text-muted">Melde dich an, um loszulegen.</p>
-      <form className="mt-8 space-y-4" onSubmit={submit}>
+      <form ref={formRef} className="mt-8 space-y-4" onSubmit={submit}>
         <div>
           <label className="label" htmlFor="email">
             E-Mail
@@ -53,9 +56,9 @@ export function LoginPage() {
           />
         </div>
         {error && <ErrorBox message={error} />}
-        <button className="btn btn-primary w-full" disabled={busy}>
-          {busy ? 'Wird angemeldet …' : 'Anmelden'}
-        </button>
+        <ActionButton className="btn-primary w-full" busy={busy}>
+          Anmelden
+        </ActionButton>
       </form>
     </CenteredMessage>
   )

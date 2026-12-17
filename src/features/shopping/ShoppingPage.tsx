@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, CloudOff, Plus, ShoppingCart, Tag, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { EmptyState, ErrorBox, MemberInitial, PageHeader, Sheet, Spinner } from '../../components/ui'
+import { EmptyState, ErrorBox, buzz, HoldButton, MemberInitial, PageHeader, Sheet, Spinner, useStagger } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import { useHousehold } from '../../context/HouseholdContext'
 import type { ShoppingItem } from '../../lib/types'
@@ -20,6 +20,7 @@ export function ShoppingPage() {
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState<ShoppingItem | null>(null)
   const [doneOpen, setDoneOpen] = useState(false)
+  const stagger = useStagger()
 
   const open = useMemo(() => items.filter((item) => !item.checked), [items])
   const done = useMemo(
@@ -51,11 +52,8 @@ export function ShoppingPage() {
     }
   }
 
-  const clearDone = () => {
-    if (window.confirm(`${done.length} erledigte Einträge löschen?`)) {
-      shopping.remove(done.map((item) => item.id))
-    }
-  }
+  // Bestaetigt wird durch Gedrueckthalten des Knopfes, deshalb hier keine Rueckfrage mehr.
+  const clearDone = () => shopping.remove(done.map((item) => item.id))
 
   const row = (item: ShoppingItem) => (
     <li key={item.id} className="flex items-center gap-1 pr-3">
@@ -64,14 +62,17 @@ export function ShoppingPage() {
         role="checkbox"
         aria-checked={item.checked}
         aria-label={`${item.name} ${item.checked ? 'wieder öffnen' : 'abhaken'}`}
-        onClick={() => shopping.toggle(item)}
+        onClick={() => {
+          if (!item.checked) buzz()
+          shopping.toggle(item)
+        }}
       >
         <span
           className={`flex h-6 w-6 items-center justify-center rounded-full border-2 ${
             item.checked ? 'border-primary bg-primary text-primary-ink' : 'border-muted/50'
           }`}
         >
-          {item.checked && <Check size={16} strokeWidth={3} />}
+          {item.checked && <Check size={16} strokeWidth={3} className="icon-in" />}
         </span>
       </button>
       <button className="flex min-h-12 min-w-0 flex-1 items-center gap-2 py-2 text-left" onClick={() => setEditing(item)}>
@@ -128,10 +129,28 @@ export function ShoppingPage() {
           <EmptyState icon={ShoppingCart} title="Die Liste ist leer" text="Tippe oben ein, was ihr braucht. Mehrere Artikel trennst du mit Kommas." />
         ) : (
           <div className="mt-4 space-y-4">
+            {/* Fortschritt des Einkaufs auf einen Blick. */}
+            <div role="status" aria-label={`${done.length} von ${items.length} erledigt`}>
+              <div className="flex justify-between px-1 text-sm text-muted">
+                <span>{open.length} offen</span>
+                <span>
+                  {done.length} von {items.length} erledigt
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-300"
+                  style={{ width: `${(done.length / items.length) * 100}%` }}
+                />
+              </div>
+            </div>
             {groups.map((group) => (
               <section key={group.category}>
-                <h2 className="mb-1 px-1 text-sm font-semibold text-muted">{group.category}</h2>
-                <ul className="card divide-y divide-line">{group.items.map(row)}</ul>
+                <h2 className="mb-1 flex justify-between px-1 text-sm font-semibold text-muted">
+                  {group.category}
+                  <span className="font-normal">{group.items.length}</span>
+                </h2>
+                <ul className={`card divide-y divide-line ${stagger}`}>{group.items.map(row)}</ul>
               </section>
             ))}
             {open.length === 0 && <p className="py-6 text-center text-muted">Alles erledigt!</p>}
@@ -147,10 +166,10 @@ export function ShoppingPage() {
                     <ChevronDown size={18} className={`transition-transform ${doneOpen ? '' : '-rotate-90'}`} />
                     Erledigt ({done.length})
                   </button>
-                  <button className="flex min-h-11 items-center gap-1 px-1 text-sm font-semibold text-danger" onClick={clearDone}>
+                  <HoldButton className="flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-danger" onConfirm={clearDone}>
                     <Trash2 size={16} />
-                    Erledigte löschen
-                  </button>
+                    Halten zum Löschen
+                  </HoldButton>
                 </div>
                 {doneOpen && <ul className="card fade-in divide-y divide-line">{done.map(row)}</ul>}
               </section>

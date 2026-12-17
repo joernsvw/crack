@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { BookOpen, Clock, Dices, ImageOff, Link2, ListChecks, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { EmptyState, ErrorBox, PageHeader, Spinner } from '../../components/ui'
+import { EmptyState, ErrorBox, PageHeader, Spinner, useStagger } from '../../components/ui'
 import { useHousehold } from '../../context/HouseholdContext'
 import type { Recipe } from '../../lib/types'
 import { useCategories, useImageUrl, useRecipes, useTags } from './data'
@@ -9,6 +9,7 @@ import { EMPTY_FILTER, filterRecipes, type RecipeFilter } from './filter'
 import { StarsDisplay } from './Stars'
 
 export function RecipesPage() {
+  const stagger = useStagger()
   const { householdId } = useHousehold()
   const { data: recipes, loading, error, refresh } = useRecipes(householdId)
   const { data: categories } = useCategories(householdId)
@@ -162,7 +163,7 @@ export function RecipesPage() {
         ) : visible.length === 0 ? (
           <EmptyState icon={Search} title="Nichts gefunden" text="Probiere es mit weniger Filtern." />
         ) : (
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className={`mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 ${stagger}`}>
             {visible.map((recipe) => (
               <RecipeCard key={recipe.id} recipe={recipe} />
             ))}

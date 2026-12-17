@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { CalendarRange, FileUp, ImageOff, RefreshCw, Search, Sparkles, Store, Tag, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { EmptyState, ErrorBox, PageHeader, Sheet, Spinner } from '../../components/ui'
+import { ActionButton, DisabledReason, EmptyState, ErrorBox, PageHeader, Sheet, Spinner } from '../../components/ui'
 import { useAuth } from '../../context/AuthContext'
 import { useHousehold } from '../../context/HouseholdContext'
 import { readCache, writeCache } from '../../lib/cache'
@@ -235,13 +235,14 @@ function UploadForm({ householdId, onUploaded }: { householdId: string; onUpload
         </p>
       )}
       {done && (
-        <p className="fade-in rounded-xl bg-primary-soft p-3 text-sm text-primary-soft-ink" role="status">
+        <p className="confirm-in rounded-xl bg-primary-soft p-3 text-sm text-primary-soft-ink" role="status">
           Hochgeladen. Die KI liest jetzt die Angebote aus, du kannst die App dabei schließen.
         </p>
       )}
-      <button className="btn btn-primary w-full" disabled={!file || !storeName || busy}>
-        <FileUp size={18} aria-hidden /> {busy ? 'Wird hochgeladen …' : 'Hochladen und auslesen'}
-      </button>
+      <ActionButton className="btn-primary w-full" busy={busy} disabled={!file || !storeName}>
+        <FileUp size={18} aria-hidden /> Hochladen und auslesen
+      </ActionButton>
+      <DisabledReason>{!busy && (!file ? 'Erst eine PDF-Datei wählen.' : !storeName ? 'Erst den Laden angeben.' : null)}</DisabledReason>
     </form>
   )
 }
@@ -445,7 +446,7 @@ function RecipesTab({ householdId, userId, offers }: { householdId: string; user
     <div className="space-y-3">
       <p className="text-sm text-muted">Schon gekochte Gerichte, die meisten Zutaten im Angebot zuerst.</p>
       {added && (
-        <p className="fade-in rounded-xl bg-primary-soft p-3 text-sm text-primary-soft-ink" role="status">
+        <p className="confirm-in rounded-xl bg-primary-soft p-3 text-sm text-primary-soft-ink" role="status">
           {added}{' '}
           <Link to="/einkauf" className="font-semibold underline">
             Zur Einkaufsliste
@@ -644,7 +645,7 @@ function WeekPlanSheet({ householdId, userId, offers, onClose }: { householdId: 
         </ol>
       )}
       {added !== null && (
-        <p className="fade-in mt-3 rounded-xl bg-primary-soft p-3 text-sm text-primary-soft-ink" role="status">
+        <p className="confirm-in mt-3 rounded-xl bg-primary-soft p-3 text-sm text-primary-soft-ink" role="status">
           {added === 1 ? '1 Zutat' : `${added} Zutaten`} auf der Liste.{' '}
           <Link to="/einkauf" className="font-semibold underline">
             Zur Einkaufsliste

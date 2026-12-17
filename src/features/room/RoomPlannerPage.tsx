@@ -428,7 +428,7 @@ export default function RoomPlannerPage() {
               ] as const
             ).map(([key, label]) => (
               <label key={key} className="flex min-h-11 items-center gap-3">
-                <input type="checkbox" className="h-5 w-5 accent-primary" checked={prefs[key]} onChange={(event) => updatePrefs({ [key]: event.target.checked })} />
+                <input type="checkbox" role="switch" className="switch" checked={prefs[key]} onChange={(event) => updatePrefs({ [key]: event.target.checked })} />
                 {label}
               </label>
             ))}

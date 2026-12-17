@@ -1,14 +1,32 @@
 import { useMemo, useState } from 'react'
 import { Pin, Plus, Search, StickyNote } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import { EmptyState, ErrorBox, PageHeader, Spinner } from '../../components/ui'
+import { EmptyState, ErrorBox, PageHeader, Spinner, useStagger } from '../../components/ui'
 import { useHousehold } from '../../context/HouseholdContext'
 import { useLiveQuery } from '../../hooks/useLiveQuery'
 import { formatRelativeDate } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
 import type { Note } from '../../lib/types'
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Teilt Notizen nach der letzten Aenderung in Heute, Letzte 7 Tage und Aelter. Leere Gruppen fallen weg. */
+function groupByAge(notes: Note[], now = new Date()): { label: string; notes: Note[] }[] {
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const groups = [
+    { label: 'Heute', notes: [] as Note[] },
+    { label: 'Letzte 7 Tage', notes: [] as Note[] },
+    { label: 'Älter', notes: [] as Note[] },
+  ]
+  for (const note of notes) {
+    const time = new Date(note.updated_at).getTime()
+    groups[time >= startOfToday ? 0 : time >= startOfToday - 7 * DAY_MS ? 1 : 2].notes.push(note)
+  }
+  return groups.filter((group) => group.notes.length > 0)
+}
+
 export function NotesPage() {
+  const stagger = useStagger()
   const { householdId, memberName } = useHousehold()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -125,10 +143,15 @@ export function NotesPage() {
             {notes.pinned.length > 0 && (
               <section>
                 <h2 className="mb-1 px-1 text-sm font-semibold text-muted">Angeheftet</h2>
-                <ul className="card divide-y divide-line">{notes.pinned.map(row)}</ul>
+                <ul className={`card divide-y divide-line ${stagger}`}>{notes.pinned.map(row)}</ul>
               </section>
             )}
-            {notes.other.length > 0 && <ul className="card divide-y divide-line">{notes.other.map(row)}</ul>}
+            {groupByAge(notes.other).map((group) => (
+              <section key={group.label}>
+                <h2 className="mb-1 px-1 text-sm font-semibold text-muted">{group.label}</h2>
+                <ul className={`card divide-y divide-line ${stagger}`}>{group.notes.map(row)}</ul>
+              </section>
+            ))}
           </div>
         )}
       </main>

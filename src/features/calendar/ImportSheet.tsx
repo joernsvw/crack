@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Link2, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { ErrorBox, Sheet, Spinner } from '../../components/ui'
+import { ActionButton, ErrorBox, Sheet, Spinner } from '../../components/ui'
 import { addSource, applyImport, loadSources, normalizeFeedUrl, previewImport, removeSource, type SourcePlan } from './data'
 import type { CalEvent, CalSource } from './model'
 import { formatDateTime } from './time'
@@ -178,9 +178,9 @@ export function ImportSheet({ householdId, userId, events, autoStart, onClose, o
                     {nothing ? 'Schließen' : 'Abbrechen'}
                   </button>
                   {/* Auch ohne Änderungen bestätigen: Das merkt sich den Zeitpunkt des letzten Imports. */}
-                  <button className="btn btn-primary flex-1" disabled={busy !== null} onClick={() => void apply()}>
-                    {busy === 'apply' ? 'Wird übernommen …' : nothing ? 'OK' : 'Übernehmen'}
-                  </button>
+                  <ActionButton className="btn-primary flex-1" busy={busy === 'apply'} disabled={busy !== null} onClick={() => void apply()}>
+                    {nothing ? 'OK' : 'Übernehmen'}
+                  </ActionButton>
                 </div>
               </div>
             )}

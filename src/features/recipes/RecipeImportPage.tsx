@@ -124,6 +124,7 @@ export function RecipeImportPage() {
           <button className="btn btn-soft w-full" disabled={!link.trim()}>
             <Sparkles size={18} aria-hidden /> Rezept erstellen
           </button>
+          {!link.trim() && <p className="text-center text-xs text-muted">Erst einen Link einfügen.</p>}
         </form>
 
         <section className="space-y-2 border-t border-line pt-4">
@@ -141,6 +142,7 @@ export function RecipeImportPage() {
               <Sparkles size={18} aria-hidden /> Rezept erstellen
             </button>
           </div>
+          {files.length === 0 && <p className="text-center text-xs text-muted">Erst Bilder wählen.</p>}
         </section>
 
         {error && <ErrorBox message={error} />}
