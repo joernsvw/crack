@@ -164,6 +164,8 @@ Mobbin-Website zeigt Screens auch kostenlos.
 Offen, jeweils noch zu beobachten:
 - Neue Animationen und Knöpfe: nur am PC mit der Attrappe geprüft, nicht am Handy. Nicht gesehen: Stern-Effekt,
   Hinweise unter grauen Knöpfen, Ladekreis in Aktion, Notiz-Gruppen.
+- Raumplaner: Am Handy war der Boden einmal schwarz, am PC nicht nachstellbar. Vorsorglich wird der Boden ohne
+  Lichtberechnung gezeichnet (`meshBasicMaterial`). Ob das die Ursache war, ist nicht bestätigt.
 - Kalender-Import: nur mit der Attrappe geprüft. Mit echten Links von iCloud und Google ausprobieren, ebenso das
   Wischen zwischen Monaten am Handy.
 - Raumplaner: Echtzeit zwischen zwei Geräten und die Geschwindigkeit auf iPhone und Android sind nur lokal mit der

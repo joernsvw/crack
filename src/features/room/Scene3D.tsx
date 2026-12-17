@@ -125,6 +125,8 @@ function makeFloorTexture(color: string) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 256
   const ctx = canvas.getContext('2d')!
+  // Erst die Standardfarbe setzen: Eine ungültige Farbangabe würde sonst als Schwarz enden.
+  ctx.fillStyle = '#d8c4a5'
   ctx.fillStyle = color
   ctx.fillRect(0, 0, 256, 256)
   // Dielen: 8 Reihen, versetzte Stöße, leicht unterschiedliche Töne.
@@ -255,7 +257,8 @@ function Gestures(props: GestureProps) {
     const raycaster = new THREE.Raycaster()
     const hit = new THREE.Vector3()
     let dragging = false
-    let two: { dist: number; angle: number; mode: 'idle' | 'zoomRotate' | 'tilt'; accAngle: number; accZoom: number; moved: Map<number, number>; itemId: string | null; itemRot: number } | null = null
+    let two: { dist: number; angle: number; mode: 'idle' | 'zoomRotate' | 'tilt'; accAngle: number; accZoom: number; pendingY: number; moved: Map<number, number>; itemId: string | null; itemRot: number } | null = null
+    let frame = 0
 
     const orbit = () => latest.current.controls.current
 
@@ -332,7 +335,7 @@ function Gestures(props: GestureProps) {
       if (touches.size === 2) {
         // Der zweite Finger beendet ein laufendes Ziehen: Ab jetzt gilt die Zwei-Finger-Geste.
         endDrag()
-        two = { ...measure(), mode: 'idle', accAngle: 0, accZoom: 0, moved: new Map(), itemId: null, itemRot: 0 }
+        two = { ...measure(), mode: 'idle', accAngle: 0, accZoom: 0, pendingY: 0, moved: new Map(), itemId: null, itemRot: 0 }
       }
     }
 
@@ -354,19 +357,32 @@ function Gestures(props: GestureProps) {
         return
       }
       if (touches.size !== 2 || !two) return
+      // Die Finger melden sich einzeln nacheinander. Ausgewertet wird deshalb einmal je Bild mit dem Stand beider
+      // Finger, sonst sähe gemeinsames Hochschieben kurz wie ein Verdrehen aus.
+      two.moved.set(ev.pointerId, (two.moved.get(ev.pointerId) ?? 0) + dy)
+      two.pendingY += dy / 2
+      if (frame === 0) frame = requestAnimationFrame(applyTwo)
+    }
+
+    const applyTwo = () => {
+      frame = 0
+      if (touches.size !== 2 || !two) return
       const now = measure()
       const dAngle = turn(now.angle - two.angle)
       const zoom = two.dist / now.dist
+      const dy = two.pendingY
+      two.pendingY = 0
       two.accAngle += dAngle
       two.accZoom += Math.log(zoom)
-      two.moved.set(ev.pointerId, (two.moved.get(ev.pointerId) ?? 0) + dy)
       two.dist = now.dist
       two.angle = now.angle
 
       if (two.mode === 'idle') {
         const moves = [...two.moved.values()]
-        if (Math.abs(two.accAngle) > 0.07 || Math.abs(two.accZoom) > 0.06) two.mode = 'zoomRotate'
-        else if (moves.length === 2 && Math.abs(moves[0]) > 10 && Math.abs(moves[1]) > 10 && Math.sign(moves[0]) === Math.sign(moves[1])) two.mode = 'tilt'
+        const together = moves.length === 2 && Math.abs(moves[0]) > 10 && Math.abs(moves[1]) > 10 && Math.sign(moves[0]) === Math.sign(moves[1])
+        // Kippen hat Vorrang, solange sich Abstand und Winkel der Finger kaum ändern.
+        if (together && Math.abs(two.accAngle) < 0.12 && Math.abs(two.accZoom) < 0.1) two.mode = 'tilt'
+        else if (Math.abs(two.accAngle) > 0.09 || Math.abs(two.accZoom) > 0.08) two.mode = 'zoomRotate'
         else return
       }
       if (two.mode === 'tilt') {
@@ -420,6 +436,7 @@ function Gestures(props: GestureProps) {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
+      cancelAnimationFrame(frame)
       endTwo()
       endDrag()
     }
@@ -434,7 +451,9 @@ function Floor({ room }: { room: RoomGeo }) {
   useEffect(() => () => texture.dispose(), [texture])
   return (
     <mesh geometry={geometry} rotation={[Math.PI / 2, 0, 0]}>
-      <meshLambertMaterial map={texture} side={THREE.DoubleSide} />
+      {/* Ohne Lichtberechnung: Der Boden ist eben und sieht überall gleich aus. So kann er auf keinem Gerät
+          durch eine falsch erkannte Flächenseite dunkel werden. */}
+      <meshBasicMaterial map={texture} color="#ececec" side={THREE.DoubleSide} />
     </mesh>
   )
 }
