@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  Armchair,
+  Check,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -15,7 +17,6 @@ import {
   SlidersHorizontal,
   Trash2,
   Undo2,
-  X,
 } from 'lucide-react'
 import { ErrorBox, PageHeader, Sheet, Spinner } from '../../components/ui'
 import { useHousehold } from '../../context/HouseholdContext'
@@ -23,7 +24,7 @@ import { readCache, writeCache } from '../../lib/cache'
 import { wallDistances } from './geometry'
 import { Plan2D } from './Plan2D'
 import { Scene3D } from './Scene3D'
-import { CatalogSheet, ItemSheet, RoomSheet } from './sheets'
+import { CatalogSheet, ItemSheet, missingItems, RoomSheet } from './sheets'
 import type { RoomItem } from './types'
 import { usePlanner } from './usePlanner'
 import type { ViewProps } from './view'
@@ -123,7 +124,11 @@ export default function RoomPlannerPage() {
     onDragStart: (id) => planner.beginLive(id, wholeGroup),
     onDrag: planner.dragTo,
     onDragEnd: planner.endLive,
+    onRotateStart: (id) => planner.beginLive(id),
+    onRotate: planner.rotateLive,
+    onRotateEnd: planner.endLive,
   }
+  const missing = missingItems(items)
 
   const rename = () => {
     const name = window.prompt('Name der Version', version.name)?.trim()
@@ -255,6 +260,12 @@ export default function RoomPlannerPage() {
               <ErrorBox message={planner.error} onRetry={planner.clearError} />
             </div>
           )}
+          {canEdit && (
+            <button className="chip pointer-events-auto !min-h-11 !px-4 !text-base shadow" onClick={() => setSheet('catalog')}>
+              <Armchair size={18} aria-hidden /> Möbel
+              {missing.length > 0 && <span className="rounded-full bg-primary px-2 text-sm font-semibold text-primary-ink">{missing.length} fehlt</span>}
+            </button>
+          )}
           {analysis.hints.length > 0 && (
             <div className="pointer-events-auto max-w-full">
               <button
@@ -304,14 +315,14 @@ export default function RoomPlannerPage() {
           <div className="mx-auto max-w-2xl px-3 pb-2 pt-2">
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
-                <p className="truncate font-bold">{selected.name}</p>
+                <p className="truncate text-lg font-bold">{selected.name}</p>
                 <p className="text-sm text-muted">{describe(selected)}</p>
                 {distances.length > 0 && (
                   <p className="text-sm text-muted">Abstand zur Wand: {distances.map((entry) => `${entry.label} ${entry.dist}`).join(' · ')} cm</p>
                 )}
               </div>
-              <button className="icon-btn" aria-label="Auswahl aufheben" onClick={() => select(null)}>
-                <X size={20} />
+              <button className="btn btn-primary shrink-0" onClick={() => select(null)}>
+                <Check size={20} aria-hidden /> Fertig
               </button>
             </div>
 
@@ -351,7 +362,7 @@ export default function RoomPlannerPage() {
                     />
                   </label>
                 )}
-                <div className="mt-1 flex items-center justify-between">
+                <div className="mt-2 flex items-center justify-between [&_.icon-btn]:h-12 [&_.icon-btn]:w-12 [&_.icon-btn]:bg-surface-2">
                   {selected.kind === 'floor' && (
                     <>
                       <button className="icon-btn text-ink" aria-label="90° nach links drehen" onClick={() => rotate(-90)}>
@@ -360,7 +371,7 @@ export default function RoomPlannerPage() {
                       <button className="icon-btn text-ink" aria-label="90° nach rechts drehen" onClick={() => rotate(90)}>
                         <RotateCw size={22} />
                       </button>
-                      <button className={`chip ${turning ? 'chip-active' : ''}`} aria-pressed={turning} onClick={() => setTurning(!turning)}>
+                      <button className={`chip !min-h-12 !px-4 ${turning ? 'chip-active' : ''}`} aria-pressed={turning} onClick={() => setTurning(!turning)}>
                         Frei drehen
                       </button>
                     </>
@@ -402,8 +413,14 @@ export default function RoomPlannerPage() {
       {sheet === 'catalog' && (
         <CatalogSheet
           onClose={() => setSheet(null)}
+          missing={missing}
           onAdd={(entry) => {
             const id = planner.addItem(entry)
+            setSheet(null)
+            if (id) select(id)
+          }}
+          onRestore={(entry) => {
+            const id = planner.restoreItem(entry)
             setSheet(null)
             if (id) select(id)
           }}

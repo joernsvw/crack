@@ -17,6 +17,17 @@ const SPHERE = new THREE.SphereGeometry(1, 20, 14)
 type V3 = [number, number, number]
 type Controls = RefObject<OrbitControls | null>
 
+/** Ein angefasstes, ausgewähltes Möbel: Daraus wird ein Ziehen, sobald sich der Finger ein Stück bewegt. */
+interface Grab {
+  id: string
+  pointerId: number
+  plane: THREE.Plane
+  offset: { x: number; y: number }
+  startX: number
+  startY: number
+}
+type GrabRef = RefObject<Grab | null>
+
 function Box({ p, s, c, o, r }: { p: V3; s: V3; c: string; o?: number; r?: V3 }) {
   return (
     <mesh geometry={BOX} position={p} scale={s} rotation={r}>
@@ -76,7 +87,7 @@ function makeLabel(text: string, background: string, foreground: string) {
   return { texture, aspect: canvas.width / canvas.height }
 }
 
-function Label({ text, position, height = 0.021, background = 'rgba(31,42,34,0.8)' }: { text: string; position: V3; height?: number; background?: string }) {
+function Label({ text, position, height = 0.024, background = 'rgba(31,42,34,0.8)' }: { text: string; position: V3; height?: number; background?: string }) {
   const { texture, aspect } = useMemo(() => makeLabel(text, background, '#ffffff'), [text, background])
   useEffect(() => () => texture.dispose(), [texture])
   return (
@@ -177,6 +188,9 @@ function Rig({ room, controls, wide }: { room: RoomGeo; controls: Controls; wide
     const orbit = new OrbitControls(camera, gl.domElement)
     orbit.maxPolarAngle = Math.PI / 2 - 0.06
     orbit.minDistance = 120
+    // Finger steuert die Komponente Gestures (ein Finger schiebt, zwei Finger zoomen, drehen, kippen).
+    // OrbitControls bleibt nur für Maus und Mausrad zuständig.
+    orbit.touches = { ONE: -1 as unknown as THREE.TOUCH, TWO: -1 as unknown as THREE.TOUCH }
     const onChange = () => invalidate()
     orbit.addEventListener('change', onChange)
     controls.current = orbit
@@ -199,7 +213,7 @@ function Rig({ room, controls, wide }: { room: RoomGeo; controls: Controls; wide
     const vertical = THREE.MathUtils.degToRad(FOV_NORMAL)
     const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * (size.width / size.height))
     const span = Math.max(maxX - minX, maxY - minY)
-    const distance = (span * 0.78) / Math.tan(Math.min(vertical, horizontal) / 2)
+    const distance = (span * 0.72) / Math.tan(Math.min(vertical, horizontal) / 2)
     camera.position.copy(orbit.target).add(new THREE.Vector3(0.5, 0.8, 0.75).normalize().multiplyScalar(appliedWide.current ? distance * WIDE_CLOSER : distance))
     orbit.maxDistance = distance * 2
     orbit.minDistance = appliedWide.current ? 25 : 120
@@ -208,6 +222,208 @@ function Rig({ room, controls, wide }: { room: RoomGeo; controls: Controls; wide
     const frame = requestAnimationFrame(() => invalidate())
     return () => cancelAnimationFrame(frame)
   }, [camera, controls, invalidate, size])
+  return null
+}
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+const turn = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
+
+interface GestureProps extends Pick<ViewProps, 'onDragStart' | 'onDrag' | 'onDragEnd' | 'onRotateStart' | 'onRotate' | 'onRotateEnd'> {
+  room: RoomGeo
+  controls: Controls
+  grab: GrabRef
+  /** Das ausgewählte Bodenmöbel, wenn es gedreht werden darf. */
+  turnable: RoomItem | null
+}
+
+/**
+ * Bedienung mit den Fingern, wie bei Karten-Apps üblich:
+ * ein Finger schiebt die Ansicht (oder zieht das ausgewählte Möbel), zwei Finger zoomen (auseinanderziehen),
+ * drehen (Finger gegeneinander verdrehen) und kippen (beide Finger gemeinsam hoch oder runter).
+ * Ist ein Bodenmöbel ausgewählt, dreht das Verdrehen das Möbel statt der Ansicht.
+ */
+function Gestures(props: GestureProps) {
+  const { camera, gl, invalidate } = useThree()
+  const latest = useRef(props)
+  useEffect(() => {
+    latest.current = props
+  })
+
+  useEffect(() => {
+    const el = gl.domElement
+    const touches = new Map<number, { x: number; y: number }>()
+    const raycaster = new THREE.Raycaster()
+    const hit = new THREE.Vector3()
+    let dragging = false
+    let two: { dist: number; angle: number; mode: 'idle' | 'zoomRotate' | 'tilt'; accAngle: number; accZoom: number; moved: Map<number, number>; itemId: string | null; itemRot: number } | null = null
+
+    const orbit = () => latest.current.controls.current
+
+    const spherical = (change: (s: THREE.Spherical) => void) => {
+      const o = orbit()
+      if (!o) return
+      const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(o.target))
+      change(s)
+      s.phi = clamp(s.phi, 0.08, o.maxPolarAngle)
+      s.radius = clamp(s.radius, o.minDistance, o.maxDistance)
+      camera.position.copy(o.target).add(new THREE.Vector3().setFromSpherical(s))
+      camera.lookAt(o.target)
+      o.update()
+      invalidate()
+    }
+
+    const pan = (dx: number, dy: number) => {
+      const o = orbit()
+      if (!o) return
+      const offset = camera.position.clone().sub(o.target)
+      const perPx = (2 * offset.length() * Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov) / 2)) / Math.max(1, el.clientHeight)
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0)
+      right.y = 0
+      right.normalize()
+      const forward = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), right)
+      // Flacher Blick: Dieselbe Fingerstrecke entspricht mehr Weg auf dem Boden.
+      const phi = new THREE.Spherical().setFromVector3(offset).phi
+      const depth = perPx / Math.max(0.35, Math.cos(phi))
+      const target = o.target.clone().addScaledVector(right, -dx * perPx).addScaledVector(forward, dy * depth)
+      // Die Mitte der Ansicht bleibt in der Nähe des Raums, sonst verliert man ihn.
+      const { minX, minY, maxX, maxY } = latest.current.room.bounds
+      target.x = clamp(target.x, minX - 80, maxX + 80)
+      target.z = clamp(target.z, minY - 80, maxY + 80)
+      const delta = target.sub(o.target)
+      o.target.add(delta)
+      camera.position.add(delta)
+      o.update()
+      invalidate()
+    }
+
+    const endDrag = () => {
+      latest.current.grab.current = null
+      const o = orbit()
+      if (o) o.enabled = true
+      if (!dragging) return
+      dragging = false
+      latest.current.onDragEnd()
+    }
+    const endTwo = () => {
+      if (two?.itemId) latest.current.onRotateEnd?.()
+      two = null
+    }
+
+    const dragItem = (ev: PointerEvent, grab: Grab) => {
+      if (!dragging) {
+        if (Math.hypot(ev.clientX - grab.startX, ev.clientY - grab.startY) < 6) return
+        dragging = true
+        latest.current.onDragStart(grab.id)
+      }
+      const rect = el.getBoundingClientRect()
+      const ndc = new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1)
+      raycaster.setFromCamera(ndc, camera)
+      if (raycaster.ray.intersectPlane(grab.plane, hit)) latest.current.onDrag(grab.id, hit.x + grab.offset.x, hit.z + grab.offset.y)
+    }
+
+    const measure = () => {
+      const [a, b] = [...touches.values()]
+      return { dist: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), angle: Math.atan2(b.y - a.y, b.x - a.x) }
+    }
+
+    const onDown = (ev: PointerEvent) => {
+      if (ev.pointerType === 'mouse') return
+      touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY })
+      if (touches.size === 2) {
+        // Der zweite Finger beendet ein laufendes Ziehen: Ab jetzt gilt die Zwei-Finger-Geste.
+        endDrag()
+        two = { ...measure(), mode: 'idle', accAngle: 0, accZoom: 0, moved: new Map(), itemId: null, itemRot: 0 }
+      }
+    }
+
+    const onMove = (ev: PointerEvent) => {
+      const grab = latest.current.grab.current
+      if (ev.pointerType === 'mouse') {
+        if (grab && grab.pointerId === ev.pointerId) dragItem(ev, grab)
+        return
+      }
+      const prev = touches.get(ev.pointerId)
+      if (!prev) return
+      const dx = ev.clientX - prev.x
+      const dy = ev.clientY - prev.y
+      touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY })
+
+      if (touches.size === 1) {
+        if (grab && grab.pointerId === ev.pointerId) dragItem(ev, grab)
+        else pan(dx, dy)
+        return
+      }
+      if (touches.size !== 2 || !two) return
+      const now = measure()
+      const dAngle = turn(now.angle - two.angle)
+      const zoom = two.dist / now.dist
+      two.accAngle += dAngle
+      two.accZoom += Math.log(zoom)
+      two.moved.set(ev.pointerId, (two.moved.get(ev.pointerId) ?? 0) + dy)
+      two.dist = now.dist
+      two.angle = now.angle
+
+      if (two.mode === 'idle') {
+        const moves = [...two.moved.values()]
+        if (Math.abs(two.accAngle) > 0.07 || Math.abs(two.accZoom) > 0.06) two.mode = 'zoomRotate'
+        else if (moves.length === 2 && Math.abs(moves[0]) > 10 && Math.abs(moves[1]) > 10 && Math.sign(moves[0]) === Math.sign(moves[1])) two.mode = 'tilt'
+        else return
+      }
+      if (two.mode === 'tilt') {
+        // Beide Finger nach oben: flacher in den Raum schauen. Nach unten: mehr von oben.
+        spherical((s) => {
+          s.phi -= dy * 0.004
+        })
+        return
+      }
+      const item = latest.current.turnable
+      if (item && latest.current.onRotate) {
+        if (!two.itemId) {
+          two.itemId = item.id
+          two.itemRot = item.rot
+          latest.current.onRotateStart?.(item.id)
+        }
+        two.itemRot += THREE.MathUtils.radToDeg(dAngle)
+        // In der Nähe von 0, 90, 180 und 270 Grad rastet das Möbel gerade ein.
+        const quarter = Math.round(two.itemRot / 90) * 90
+        const rot = Math.abs(two.itemRot - quarter) <= 6 ? quarter : Math.round(two.itemRot)
+        latest.current.onRotate(two.itemId, ((rot % 360) + 360) % 360)
+        spherical((s) => {
+          s.radius *= zoom
+        })
+      } else {
+        spherical((s) => {
+          s.radius *= zoom
+          s.theta += dAngle
+        })
+      }
+    }
+
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerType === 'mouse') {
+        const grab = latest.current.grab.current
+        if (grab && grab.pointerId === ev.pointerId) endDrag()
+        return
+      }
+      if (!touches.delete(ev.pointerId)) return
+      endTwo()
+      // Der Finger, der liegen bleibt, schiebt danach wieder die Ansicht und zieht kein Möbel mehr.
+      endDrag()
+    }
+
+    el.addEventListener('pointerdown', onDown)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    return () => {
+      el.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      endTwo()
+      endDrag()
+    }
+  }, [camera, gl, invalidate])
   return null
 }
 
@@ -318,10 +534,12 @@ function Walls({ room, controls }: { room: RoomGeo; controls: Controls }) {
     const target = controls.current ? { x: controls.current.target.x, y: controls.current.target.z } : cam
     // Die Trennwand verschwindet nur, wenn sie genau in der Blickachse steht.
     const partitionHidden = room.edges.some((edge) => (edge.inner || edge.cap) && segHit(cam, target, edge.a, edge.b))
+    // Außenwände: von außen betrachtet immer durchsichtig, und auch dann, wenn sie quer durch die Blickachse laufen
+    // (der Raum hat eine Ecke, hinter der man sonst schnell "hinter der Wand" steht).
     room.edges.forEach((edge, i) => {
       const group = groups.current[i]
       if (!group) return
-      const hide = edge.inner || edge.cap ? partitionHidden : (cam.x - edge.a.x) * edge.nIn.x + (cam.y - edge.a.y) * edge.nIn.y < 0
+      const hide = edge.inner || edge.cap ? partitionHidden : (cam.x - edge.a.x) * edge.nIn.x + (cam.y - edge.a.y) * edge.nIn.y < 0 || segHit(cam, target, edge.a, edge.b)
       if (faded.current[i] === hide) return
       faded.current[i] = hide
       group.traverse((object) => {
@@ -515,59 +733,42 @@ function Shape({ item, color, ceiling }: { item: RoomItem; color: string; ceilin
   }
 }
 
-interface ItemProps extends Pick<ViewProps, 'canEdit' | 'onSelect' | 'onDragStart' | 'onDrag' | 'onDragEnd'> {
+interface ItemProps extends Pick<ViewProps, 'canEdit' | 'onSelect'> {
   item: RoomItem
   ceiling: number
   selected: boolean
   status: ItemStatus | undefined
   label: boolean
   controls: Controls
+  grab: GrabRef
 }
 
-function Item3D({ item, ceiling, selected, status, label, canEdit, controls, onSelect, onDragStart, onDrag, onDragEnd }: ItemProps) {
-  const { camera, gl } = useThree()
+function Item3D({ item, ceiling, selected, status, label, canEdit, controls, grab, onSelect }: ItemProps) {
   const down = useRef<{ x: number; y: number } | null>(null)
-  const stopDrag = useRef<(() => void) | null>(null)
-  useEffect(() => () => stopDrag.current?.(), [])
 
   const [bottom, top] = extent(item)
-  const height = Math.max(top - bottom, 4)
+  // Greif-Fläche: beim Bett nur bis zur Matratze. Das hohe Kopfteil würde sonst alles daneben verdecken,
+  // zum Beispiel den Nachttisch.
+  const grabTop = item.type === 'bed' ? Math.min(top, item.h + 8) : top
+  const height = Math.max(grabTop - bottom, 4)
   const plate = status === 'collision' ? STATUS_COLOR.collision : selected ? STATUS_COLOR.selected : status === 'warn' ? STATUS_COLOR.warn : null
 
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
     const native = event.nativeEvent
     down.current = { x: native.clientX, y: native.clientY }
-    if (!selected || !canEdit || stopDrag.current) return
+    if (!selected || !canEdit) return
     event.stopPropagation()
-    // Solange ein Möbel gezogen wird, darf sich die Kamera nicht mitdrehen.
-    if (controls.current) controls.current.enabled = false
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -event.point.y)
-    const offset = { x: item.x - event.point.x, y: item.y - event.point.z }
-    const raycaster = new THREE.Raycaster()
-    const hit = new THREE.Vector3()
-    const pointerId = native.pointerId
-    onDragStart(item.id)
-
-    const move = (ev: PointerEvent) => {
-      if (ev.pointerId !== pointerId) return
-      const rect = gl.domElement.getBoundingClientRect()
-      const ndc = new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1)
-      raycaster.setFromCamera(ndc, camera)
-      if (raycaster.ray.intersectPlane(plane, hit)) onDrag(item.id, hit.x + offset.x, hit.z + offset.y)
+    // Nur vormerken: Gezogen wird erst, wenn sich der Finger wirklich bewegt (siehe Gestures).
+    grab.current = {
+      id: item.id,
+      pointerId: native.pointerId,
+      plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -event.point.y),
+      offset: { x: item.x - event.point.x, y: item.y - event.point.z },
+      startX: native.clientX,
+      startY: native.clientY,
     }
-    const stop = (ev?: PointerEvent) => {
-      if (ev && ev.pointerId !== pointerId) return
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', stop)
-      window.removeEventListener('pointercancel', stop)
-      stopDrag.current = null
-      if (controls.current) controls.current.enabled = true
-      onDragEnd()
-    }
-    stopDrag.current = () => stop()
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', stop)
-    window.addEventListener('pointercancel', stop)
+    // Mit der Maus darf sich die Kamera währenddessen nicht mitdrehen.
+    if (native.pointerType === 'mouse' && controls.current) controls.current.enabled = false
   }
 
   const onClick = (event: ThreeEvent<MouseEvent>) => {
@@ -624,7 +825,10 @@ function Distances({ distances }: Pick<ViewProps, 'distances'>) {
 
 export function Scene3D(props: ViewProps) {
   const controls = useRef<OrbitControls | null>(null)
+  const grab = useRef<Grab | null>(null)
   const { room, items, selectedId } = props
+  const selected = items.find((item) => item.id === selectedId) ?? null
+  const turnable = props.canEdit && selected?.kind === 'floor' ? selected : null
   return (
     <Canvas
       flat
@@ -636,6 +840,18 @@ export function Scene3D(props: ViewProps) {
       style={{ touchAction: 'none' }}
     >
       <Rig room={room} controls={controls} wide={props.wide} />
+      <Gestures
+        room={room}
+        controls={controls}
+        grab={grab}
+        turnable={turnable}
+        onDragStart={props.onDragStart}
+        onDrag={props.onDrag}
+        onDragEnd={props.onDragEnd}
+        onRotateStart={props.onRotateStart}
+        onRotate={props.onRotate}
+        onRotateEnd={props.onRotateEnd}
+      />
       <ambientLight intensity={0.75} />
       <directionalLight position={[300, 800, 350]} intensity={0.85} />
       <directionalLight position={[-400, 500, -300]} intensity={0.3} />
@@ -653,10 +869,8 @@ export function Scene3D(props: ViewProps) {
           label={props.labels}
           canEdit={props.canEdit}
           controls={controls}
+          grab={grab}
           onSelect={props.onSelect}
-          onDragStart={props.onDragStart}
-          onDrag={props.onDrag}
-          onDragEnd={props.onDragEnd}
         />
       ))}
       <Distances distances={props.distances} />

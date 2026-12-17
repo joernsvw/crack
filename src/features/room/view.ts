@@ -19,6 +19,10 @@ export interface ViewProps {
   /** Gewünschte neue Mitte des Möbels in cm. Die Regeln (Wände, Raster) wendet der Planer an. */
   onDrag: (id: string, x: number, y: number) => void
   onDragEnd: () => void
+  /** Drehen des ausgewählten Bodenmöbels mit zwei Fingern (nur 3D). Winkel in Grad. */
+  onRotateStart?: (id: string) => void
+  onRotate?: (id: string, rot: number) => void
+  onRotateEnd?: () => void
 }
 
 export const STATUS_COLOR = { collision: '#d9382b', warn: '#e08a2b', selected: '#3f7d58' }

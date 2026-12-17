@@ -337,9 +337,56 @@ export function pushInside(room: RoomGeo, item: Box): Pt {
 }
 
 const WALL_SNAP = 7
+const ITEM_SNAP = 6
 
-/** Neue Mitte eines Bodenmöbels beim Ziehen: Raster, Einrasten an Wänden, nie durch die Wand. */
-export function moveFloor(room: RoomGeo, item: Box, desired: Pt, options: MoveOptions): Pt {
+const straight = (rot: number) => Math.abs((((rot % 90) + 90) % 90)) < 0.5 || Math.abs((((rot % 90) + 90) % 90) - 90) < 0.5
+
+function span(rect: Pt[]) {
+  const xs = rect.map((p) => p.x)
+  const ys = rect.map((p) => p.y)
+  return { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) }
+}
+
+/**
+ * Andocken an andere Möbel: Liegt eine Kante höchstens ein paar cm neben der Kante eines Nachbarn, rückt das Möbel
+ * bündig heran. Dazu richtet es sich an dessen Vorder- oder Hinterkante aus, wenn die fast auf einer Linie liegen.
+ * Gilt nur für gerade stehende Möbel (0, 90, 180, 270 Grad).
+ */
+export function snapToItems(item: Box, center: Pt, others: Box[], threshold = ITEM_SNAP): Pt {
+  if (!straight(item.rot)) return center
+  const own = span(corners(item, center))
+  let dx: number | null = null
+  let dy: number | null = null
+  const closer = (current: number | null, next: number) => (Math.abs(next) <= threshold && (current === null || Math.abs(next) < Math.abs(current)) ? next : current)
+  for (const other of others) {
+    if (!straight(other.rot)) continue
+    const o = span(corners(other))
+    const overlapY = own.y1 < o.y2 + threshold && own.y2 > o.y1 - threshold
+    const overlapX = own.x1 < o.x2 + threshold && own.x2 > o.x1 - threshold
+    if (overlapY) {
+      // Seite an Seite
+      dx = closer(dx, o.x2 - own.x1)
+      dx = closer(dx, o.x1 - own.x2)
+    }
+    if (overlapX) {
+      dy = closer(dy, o.y2 - own.y1)
+      dy = closer(dy, o.y1 - own.y2)
+    }
+    // Stehen sie nebeneinander, auch die Kanten quer dazu auf eine Linie bringen.
+    if (overlapY && Math.abs(Math.min(Math.abs(o.x2 - own.x1), Math.abs(o.x1 - own.x2))) <= threshold) {
+      dy = closer(dy, o.y1 - own.y1)
+      dy = closer(dy, o.y2 - own.y2)
+    }
+    if (overlapX && Math.abs(Math.min(Math.abs(o.y2 - own.y1), Math.abs(o.y1 - own.y2))) <= threshold) {
+      dx = closer(dx, o.x1 - own.x1)
+      dx = closer(dx, o.x2 - own.x2)
+    }
+  }
+  return { x: center.x + (dx ?? 0), y: center.y + (dy ?? 0) }
+}
+
+/** Neue Mitte eines Bodenmöbels beim Ziehen: Raster, Einrasten an Wänden und Möbeln, nie durch die Wand. */
+export function moveFloor(room: RoomGeo, item: Box, desired: Pt, options: MoveOptions, others: Box[] = []): Pt {
   const last = { x: item.x, y: item.y }
   let c = desired
   if (options.grid > 0) {
@@ -352,6 +399,7 @@ export function moveFloor(room: RoomGeo, item: Box, desired: Pt, options: MoveOp
     }
   }
   if (options.snapWalls) c = shiftToWalls(room, item, c, WALL_SNAP)
+  if (others.length > 0) c = snapToItems(item, c, others)
   const fits = (p: Pt) => fitsRoom(room, corners(item, p))
   if (fits(c)) return c
   // Steht das Möbel schon ungültig, darf es frei bewegt werden, sonst ließe es sich nicht retten.

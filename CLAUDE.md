@@ -127,6 +127,11 @@ Weitwinkel in 3D (Knopf „0,5×“, `wide` in den Einstellungen je Handy): Blic
 den 0,4-fachen Abstand und darf bis 25 cm heran (`Rig` in `Scene3D.tsx`). Die geschätzte Steckdose „Südwand oben“
 wurde aus `roomData.ts` entfernt; im gespeicherten Raum verschwindet sie erst über „Auf Werte aus der Datei zurücksetzen“.
 Die Kleiderstangen stehen bündig an der grünen Westwand (x 0 bis 255), zur Ostseite sind ca. 31 frei.
+Bedienung in 3D (`Gestures` in `Scene3D.tsx`, angelehnt an Karten-Apps): ein Finger schiebt die Ansicht oder zieht das
+ausgewählte Möbel, zwei Finger zoomen, drehen (Ansicht oder ausgewähltes Bodenmöbel, rastet bei 90-Grad-Schritten ein)
+und kippen. OrbitControls ist nur noch für die Maus da. Die Greif-Fläche des Betts reicht nur bis zur Matratze, sonst
+verdeckt sie den Nachttisch. Möbel docken bündig an Nachbarn an (`snapToItems`, 6 cm, nur gerade stehende). Knopf
+„Fertig“ hebt die Auswahl auf, Knopf „Möbel“ zeigt Stücke aus `baseItems()`, die in der Version fehlen (`missingItems`).
 
 Kalender (`/kalender`, fünfter Tab): Monatsansicht mit Markern und Tagesliste, Agenda, Termine mit Wiederholung
 (`rrule` als iCalendar-Regel) und Zuordnung über zwei Häkchen (`owner_id` leer = gemeinsam). Logik ohne React in

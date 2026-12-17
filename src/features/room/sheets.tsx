@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Sheet } from '../../components/ui'
-import { CATALOG, COLORS, DEFAULT_LAYOUT, type CatalogEntry } from './roomData'
+import { baseItems, CATALOG, COLORS, DEFAULT_LAYOUT, type CatalogEntry } from './roomData'
 import type { NewItem, RoomItem, RoomLayout } from './types'
 
 /** Zahlenfeld in cm. Negative Werte brauchen die normale Tastatur, der Ziffernblock am iPhone hat kein Minus. */
@@ -50,7 +50,31 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (color: str
 
 const dims = (item: { w: number; d: number; h: number }) => `${Math.round(item.w)} × ${Math.round(item.d)} × ${Math.round(item.h)} cm`
 
-export function CatalogSheet({ onAdd, onClose }: { onAdd: (entry: Omit<NewItem, 'x' | 'y' | 'rot'>) => void; onClose: () => void }) {
+/**
+ * Möbel aus dem Ist-Zustand, die in dieser Version fehlen (gelöscht oder nie übernommen). Gezählt wird je Name:
+ * Von drei Kleiderstangen fehlt eine, wenn nur noch zwei da sind.
+ */
+export function missingItems(items: RoomItem[]): NewItem[] {
+  const left = new Map<string, number>()
+  for (const item of items) left.set(item.name, (left.get(item.name) ?? 0) + 1)
+  return baseItems().filter((entry) => {
+    const count = left.get(entry.name) ?? 0
+    if (count > 0) left.set(entry.name, count - 1)
+    return count === 0
+  })
+}
+
+export function CatalogSheet({
+  onAdd,
+  onRestore,
+  missing,
+  onClose,
+}: {
+  onAdd: (entry: Omit<NewItem, 'x' | 'y' | 'rot'>) => void
+  onRestore: (entry: NewItem) => void
+  missing: NewItem[]
+  onClose: () => void
+}) {
   const [custom, setCustom] = useState({ name: '', w: 60, d: 40, h: 80, color: COLORS[0] })
   const addCustom = (event: FormEvent) => {
     event.preventDefault()
@@ -58,13 +82,31 @@ export function CatalogSheet({ onAdd, onClose }: { onAdd: (entry: Omit<NewItem, 
   }
   const add = ({ key: _key, ...entry }: CatalogEntry) => onAdd(entry)
   return (
-    <Sheet title="Möbel hinzufügen" onClose={onClose}>
+    <Sheet title="Möbel" onClose={onClose}>
+      {missing.length > 0 && (
+        <section className="mt-2">
+          <h3 className="font-bold">Fehlt in dieser Version</h3>
+          <p className="text-sm text-muted">Antippen stellt das Möbel wieder an seinen alten Platz.</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {missing.map((entry, i) => (
+              <button key={`${entry.name}-${i}`} className="card flex min-h-14 items-center gap-2 px-3 py-2 text-left active:bg-surface-2" onClick={() => onRestore(entry)}>
+                <span className="h-7 w-7 shrink-0 rounded border border-line" style={{ background: entry.color }} />
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{entry.name}</span>
+                  <span className="block text-xs text-muted">{dims(entry)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      <h3 className="mt-5 font-bold">Neues Möbel</h3>
       <div className="mt-2 grid grid-cols-2 gap-2">
         {CATALOG.map((entry) => (
-          <button key={entry.key} className="card flex items-center gap-2 px-3 py-2 text-left active:bg-surface-2" onClick={() => add(entry)}>
-            <span className="h-6 w-6 shrink-0 rounded border border-line" style={{ background: entry.color }} />
+          <button key={entry.key} className="card flex min-h-14 items-center gap-2 px-3 py-2 text-left active:bg-surface-2" onClick={() => add(entry)}>
+            <span className="h-7 w-7 shrink-0 rounded border border-line" style={{ background: entry.color }} />
             <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold">{entry.name}</span>
+              <span className="block truncate font-semibold">{entry.name}</span>
               <span className="block text-xs text-muted">
                 {entry.kind === 'wall' ? 'Wand · ' : entry.kind === 'ceiling' ? 'Decke · ' : ''}
                 {dims(entry)}

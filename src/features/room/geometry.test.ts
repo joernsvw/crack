@@ -13,6 +13,7 @@ import {
   pushInside,
   wallDistances,
   wallPos,
+  snapToItems,
 } from './geometry'
 import { baseItems, CATALOG, DEFAULT_LAYOUT } from './roomData'
 import type { RoomItem } from './types'
@@ -202,5 +203,24 @@ describe('Abstände', () => {
     // Der Nachttisch steht neben der Trennwand: 238 - 233 = 5.
     const nightstand = wallDistances(room, byName('Nachttisch'))
     expect(nightstand.find((entry) => entry.label === 'O')!.dist).toBe(5)
+  })
+})
+
+describe('Andocken an Möbel', () => {
+  const box = (x: number, y: number, w: number, d: number, rot = 0) => ({ x, y, w, d, rot })
+  const bed = box(80, 100, 160, 200)
+
+  it('rückt bündig neben ein Möbel und richtet die Kante aus', () => {
+    // 4 cm neben dem Bett, Hinterkante 3 cm versetzt: beides rastet ein.
+    const moved = snapToItems(box(0, 0, 40, 40), { x: 184, y: 23 }, [bed])
+    expect(moved).toEqual({ x: 180, y: 20 })
+  })
+
+  it('lässt weiter entfernte Möbel in Ruhe', () => {
+    expect(snapToItems(box(0, 0, 40, 40), { x: 200, y: 60 }, [bed])).toEqual({ x: 200, y: 60 })
+  })
+
+  it('dockt schräg gedrehte Möbel nicht an', () => {
+    expect(snapToItems(box(0, 0, 40, 40, 30), { x: 184, y: 23 }, [bed])).toEqual({ x: 184, y: 23 })
   })
 })

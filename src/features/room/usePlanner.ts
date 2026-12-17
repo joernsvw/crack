@@ -31,6 +31,8 @@ interface LiveSession {
   /** Wandelemente, die gemeinsam wandern (ganze Garderobe). */
   members: { id: string; offset: number }[] | null
   neighbours: RoomItem[]
+  /** Bodenmöbel, an die das gezogene Möbel andocken kann. */
+  beside: RoomItem[]
 }
 
 type ItemPatch = Partial<Omit<RoomItem, 'props'>> & { props?: RoomItem['props'] }
@@ -281,6 +283,8 @@ export function usePlanner(householdId: string, options: MoveOptions) {
         now: new Map(involved.map((entry) => [entry.id, entry])),
         members,
         neighbours: itemsRef.current.filter((other) => other.kind === 'wall' && other.type === item.type && !ids.has(other.id)),
+        // Bodenmöbel docken an andere Bodenmöbel an (Teppiche zählen nicht).
+        beside: item.kind === 'floor' ? itemsRef.current.filter((other) => other.kind === 'floor' && other.type !== 'rug' && other.h > 3 && !ids.has(other.id)) : [],
       }
       ids.forEach((entry) => liveIds.current.add(entry))
     },
@@ -294,7 +298,7 @@ export function usePlanner(householdId: string, options: MoveOptions) {
       if (!live || !item || !room) return
       const desired = { x, y }
       if (item.kind === 'floor') {
-        applyLive([{ ...item, ...moveFloor(room, item, desired, optionsRef.current) }])
+        applyLive([{ ...item, ...moveFloor(room, item, desired, optionsRef.current, live.beside) }])
       } else if (item.kind === 'ceiling') {
         applyLive([{ ...item, ...moveCeiling(room, item, desired, optionsRef.current) }])
       } else {
@@ -346,6 +350,15 @@ export function usePlanner(householdId: string, options: MoveOptions) {
       if (fitsRoom(room, corners(item, pos))) return { ...item, ...pos }
     }
     return item
+  }
+
+  /** Legt ein Möbel wieder an seinen festen Platz, z. B. ein gelöschtes Stück aus dem Ist-Zustand. */
+  const restoreItem = (entry: NewItem): string | null => {
+    if (!room || !currentId) return null
+    const sortOrder = Math.max(0, ...itemsRef.current.map((item) => item.sort_order)) + 1
+    const item = db.makeItem(householdId, currentId, entry, sortOrder)
+    commit([{ before: null, after: item }])
+    return item.id
   }
 
   const addItem = (entry: Omit<NewItem, 'x' | 'y' | 'rot'>): string | null => {
@@ -490,6 +503,7 @@ export function usePlanner(householdId: string, options: MoveOptions) {
     rotateLive,
     endLive,
     addItem,
+    restoreItem,
     updateItem,
     removeItem,
     duplicateItem,
